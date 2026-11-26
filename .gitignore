@@ -2,6 +2,8 @@
 /.gradle/
 .kotlin/
 /build/
+/consumer/.gradle/
+/consumer/build/
 *.class
 
 # Local IDE files

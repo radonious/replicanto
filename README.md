@@ -1,10 +1,10 @@
 # Replicanto
 
-A Kotlin CRDT library developed as part of a master's thesis.
+Библиотека CRDT на Kotlin, разрабатываемая в рамках магистерской диссертации.
 
-## Build toolchain
+## Инструменты сборки
 
-Use Eclipse Temurin JDK 25.0.2+10, Gradle 9.4.1, and Kotlin/JVM 2.4.10 for local development and GitHub Actions. Temurin provides Windows x64 and macOS builds for both Apple Silicon and Intel. [Temurin release](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.2%2B10) · [Gradle JVM compatibility](https://docs.gradle.org/current/userguide/compatibility.html#java) · [Kotlin Gradle compatibility](https://kotlinlang.org/docs/gradle-configure-project.html#apply-the-plugin)
+Для локальной сборки и GitHub Actions используются Eclipse Temurin JDK 25.0.2+10, Gradle 9.4.1 и Kotlin/JVM 2.4.10. Temurin доступен для Windows x64 и macOS на Apple Silicon и Intel. [Релиз Temurin](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.2%2B10) · [Совместимость Gradle с Java](https://docs.gradle.org/current/userguide/compatibility.html#java) · [Совместимость Kotlin с Gradle](https://kotlinlang.org/docs/gradle-configure-project.html#apply-the-plugin)
 
 ### Windows 11 (PowerShell)
 
@@ -20,14 +20,87 @@ export JAVA_HOME="$(/usr/libexec/java_home -v 25.0.2)"
 "$JAVA_HOME/bin/java" -version
 ```
 
-These commands select the JDK for the current terminal session. Check that the output includes `Temurin-25.0.2+10`.
+Команды задают `JAVA_HOME` для текущего сеанса терминала. Проверьте, что в выводе `java -version` есть `Temurin-25.0.2+10`.
 
-### Gradle and CI
+### Сборка и тесты
 
-Run the library checks from the repository root with `.\gradlew.bat build --max-workers=2` on Windows or `sh ./gradlew build --max-workers=2` on macOS. Run the unit tests alone by replacing `build` with `test`.
+Текущий JVM-артефакт требует Java 25 или новее. Для Java 25 собран байткод версии 69, а потребитель прошёл проверку на Temurin 25.
 
-For GitHub Actions, use `actions/setup-java` with `distribution: temurin` and `java-version-file: .java-version`, then run `sh ./gradlew build`.
+Запустите сборку из корня репозитория. На Windows используйте `.\gradlew.bat build --max-workers=2`, на macOS — `sh ./gradlew build --max-workers=2`. Для запуска только модульных тестов замените `build` на `test`.
 
-### Using a local build
+В GitHub Actions `actions/setup-java` выбирает Temurin по файлу `.java-version`. Wrapper выполняет `build checkKotlinAbi` и запускает тесты независимой сборки-потребителя. При изменении публичного API сравните эталон в `api/replicanto.api` с выводом `updateKotlinAbi` и проверьте клиентские примеры. [Конфигурация GitHub Actions](.github/workflows/jvm-tests.yml)
 
-The CRDT implementation goes in `src/main/kotlin`, with unit tests in `src/test/kotlin`. End-to-end scenarios exercise the public API from separate consumer projects. In a sibling Gradle project, add `includeBuild("../replicanto")` to `settings.gradle.kts` and declare a dependency on `io.github.radonious:replicanto:0.1.0-SNAPSHOT`. [Gradle composite builds](https://docs.gradle.org/current/userguide/composite_builds.html)
+### Подключение локальной сборки
+
+Реализация CRDT находится в `src/main/kotlin`, модульные тесты — в `src/test/kotlin`. Сквозные сценарии проверяют публичный API библиотеки из отдельных проектов. Чтобы подключить Replicanto в соседнем Gradle-проекте, добавьте `includeBuild("../replicanto")` в `settings.gradle.kts` и объявите зависимость `io.github.radonious:replicanto:0.1.0-SNAPSHOT`. [Составные сборки Gradle](https://docs.gradle.org/current/userguide/composite_builds.html)
+
+```kotlin
+// settings.gradle.kts соседнего проекта
+includeBuild("../replicanto")
+```
+
+```kotlin
+// build.gradle.kts проекта-потребителя
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation("io.github.radonious:replicanto:0.1.0-SNAPSHOT")
+}
+```
+
+### Kotlin
+
+Используйте тот же ID реплики, который назначило приложение, и восстановите полный снимок до первой записи. В примере исходный JSON содержит удалённую метку `(A, 1)`. После восстановления следующая запись получает `(A, 2)`. [Проверка потребителя](consumer/src/test/kotlin/io/github/radonious/replicanto/consumer/KotlinConsumerTest.kt) · [Сохранённый снимок v1](consumer/src/test/resources/orset-v1-removed-a1.json)
+
+```kotlin
+import io.github.radonious.replicanto.OrSet
+import io.github.radonious.replicanto.OrSetSnapshotJson
+import java.io.File
+
+fun main(args: Array<String>) {
+    val saved = File(args.single()).readText()
+    val json = OrSetSnapshotJson.forStrings()
+    val a = OrSet<String>("A")
+    a.merge(json.decode(saved))
+
+    a.add("I99")
+    val written = json.encode(a.snapshot())
+    a.merge(json.decode(saved))
+    check(a.read() == setOf("I99"))
+    println(written)
+}
+```
+
+### Java
+
+Фабрика `OrSetSnapshotJson.forStrings()` возвращает кодек со строковым параметром типа. Для других типов используйте конструктор с собственным `KSerializer<E>`. [Проверка потребителя](consumer/src/test/java/io/github/radonious/replicanto/consumer/JavaConsumerTest.java)
+
+```java
+import io.github.radonious.replicanto.OrSet;
+import io.github.radonious.replicanto.OrSetSnapshotJson;
+
+import java.util.Set;
+
+class Example {
+    public static void main(String[] args) {
+        OrSetSnapshotJson<String> json = OrSetSnapshotJson.forStrings();
+        OrSet<String> a = new OrSet<>("A");
+        OrSet<String> b = new OrSet<>("B");
+
+        a.add("I42");
+        String old = json.encode(a.snapshot());
+        b.merge(json.decode(old));
+        Set<String> visible = b.read();
+
+        b.remove("I42");
+        a.merge(json.decode(json.encode(b.snapshot())));
+        a.merge(json.decode(old));
+        System.out.println(visible);  // [I42]
+        System.out.println(a.read()); // []
+    }
+}
+```
+
+Из корня `replicanto/` запустите оба потребительских теста через `sh ./gradlew -p consumer test --max-workers=2`. Директория `consumer/` содержит собственную Gradle-сборку. В CI она копируется рядом с `replicanto/` для проверки подключения из соседнего проекта.

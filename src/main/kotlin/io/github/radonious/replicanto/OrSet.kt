@@ -1,14 +1,19 @@
 package io.github.radonious.replicanto
 
+import kotlinx.serialization.Serializable
+
 /**
  * Реплицируемое множество с явными метками удаления и слиянием полных состояний.
  *
- * У каждой реплики одного логического множества должен быть свой [replicaId].
- * При восстановлении реплики сначала слейте её последний полный снимок.
- * Обращайтесь к одному экземпляру последовательно и используйте элементы
- * со стабильными результатами `equals` и `hashCode`.
+ * Приложение назначает каждой реплике логического множества уникальный [replicaId]
+ * и сохраняет его между запусками. Перед первой локальной записью после
+ * восстановления слейте последний сохранённый полный снимок этой реплики.
+ * Слияние восстанавливает счётчик по всем её добавлениям, включая удалённые.
+ * Операции над одним экземпляром выполняйте последовательно, поскольку счётчик
+ * и коллекции меняются совместно. Используйте элементы со стабильными
+ * результатами `equals` и `hashCode`.
  */
-class OrSet<E>(private val replicaId: String) {
+public class OrSet<E>(private val replicaId: String) {
     init {
         require(replicaId.isNotBlank()) { "Replica ID must not be blank." }
     }
@@ -18,7 +23,7 @@ class OrSet<E>(private val replicaId: String) {
     private var counter = 0L
 
     /** Добавляет [element] с новой меткой при каждом вызове. */
-    fun add(element: E) {
+    public fun add(element: E): Unit {
         check(counter < Long.MAX_VALUE) { "This replica has exhausted its addition tags." }
         counter += 1
         val tag = OrSetTag(replicaId, counter)
@@ -26,7 +31,7 @@ class OrSet<E>(private val replicaId: String) {
     }
 
     /** Помечает удалёнными все известные на этой реплике добавления [element]. */
-    fun remove(element: E) {
+    public fun remove(element: E): Unit {
         for ((tag, addition) in additionsByTag) {
             if (addition.element == element) {
                 removedTags.add(tag)
@@ -35,7 +40,7 @@ class OrSet<E>(private val replicaId: String) {
     }
 
     /** Возвращает множество элементов, у которых осталась хотя бы одна активная метка. */
-    fun read(): Set<E> = buildSet {
+    public fun read(): Set<E> = buildSet {
         for ((tag, addition) in additionsByTag) {
             if (tag !in removedTags) {
                 add(addition.element)
@@ -44,15 +49,11 @@ class OrSet<E>(private val replicaId: String) {
     }
 
     /** Копирует все добавления и метки удаления на момент вызова. */
-    fun snapshot(): OrSetSnapshot<E> = OrSetSnapshot(additionsByTag.values.toSet(), removedTags.toSet())
+    public fun snapshot(): OrSetSnapshot<E> = OrSetSnapshot(additionsByTag.values.toSet(), removedTags.toSet())
 
     /** Объединяет состояние реплики с полным снимком того же логического множества. */
-    fun merge(snapshot: OrSetSnapshot<E>) {
-        val incomingAdditions = snapshot.additions.associateBy { it.tag }
-        require(incomingAdditions.size == snapshot.additions.size) { "Each tag must identify one addition." }
-        require(incomingAdditions.keys.containsAll(snapshot.removedTags)) {
-            "A full snapshot must include the addition for every removed tag."
-        }
+    public fun merge(snapshot: OrSetSnapshot<E>): Unit {
+        val incomingAdditions = snapshot.indexAdditionsByTag()
 
         var mergedCounter = counter
         for ((tag, addition) in incomingAdditions) {
@@ -70,15 +71,29 @@ class OrSet<E>(private val replicaId: String) {
 }
 
 /** Полное состояние OR-Set, включая добавления, метки которых уже удалены. */
-data class OrSetSnapshot<E>(val additions: Set<OrSetAddition<E>>, val removedTags: Set<OrSetTag>)
+public data class OrSetSnapshot<E>(
+    public val additions: Set<OrSetAddition<E>>,
+    public val removedTags: Set<OrSetTag>,
+)
 
 /** Отдельное добавление элемента с его уникальной меткой. */
-data class OrSetAddition<E>(val element: E, val tag: OrSetTag)
+@Serializable
+public data class OrSetAddition<E>(public val element: E, public val tag: OrSetTag)
 
 /** Метка добавления из идентификатора реплики и её локального номера операции. */
-data class OrSetTag(val replicaId: String, val counter: Long) {
+@Serializable
+public data class OrSetTag(public val replicaId: String, public val counter: Long) {
     init {
         require(replicaId.isNotBlank()) { "Replica ID must not be blank." }
         require(counter > 0) { "Addition counter must be positive." }
     }
+}
+
+internal fun <E> OrSetSnapshot<E>.indexAdditionsByTag(): Map<OrSetTag, OrSetAddition<E>> {
+    val indexed = additions.associateBy { it.tag }
+    require(indexed.size == additions.size) { "Each tag must identify one addition." }
+    require(indexed.keys.containsAll(removedTags)) {
+        "A full snapshot must include the addition for every removed tag."
+    }
+    return indexed
 }

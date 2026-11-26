@@ -16,5 +16,9 @@ jobs:
         with:
           distribution: temurin
           java-version-file: .java-version
-      - name: Run JVM tests
-        run: sh ./gradlew --no-daemon test
+      - name: Build, test and compare the JVM ABI
+        run: sh ./gradlew --no-daemon build checkKotlinAbi
+      - name: Test independent Java and Kotlin consumers
+        run: |
+          cp -R consumer ../replicanto-consumer
+          sh ./gradlew --no-daemon -p ../replicanto-consumer test

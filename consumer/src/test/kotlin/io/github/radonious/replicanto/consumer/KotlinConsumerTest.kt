@@ -9,6 +9,11 @@ import kotlin.test.assertEquals
 
 class KotlinConsumerTest {
     @Test
+    fun runsQuickStart() {
+        main()
+    }
+
+    @Test
     fun restoresCounterFromPreviouslySavedVersionOne() {
         val saved = checkNotNull(javaClass.getResource("/orset-v1-removed-a1.json")).readText()
         val json = OrSetSnapshotJson.forStrings()

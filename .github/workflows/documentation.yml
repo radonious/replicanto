@@ -34,6 +34,24 @@ jobs:
         run: |
           test -s build/docs-site/index.html
           test -s build/docs-site/api/index.html
+          test -s build/docs-site/downloads/replicanto-spring-boot.zip
+          grep -qF 'href="../../downloads/replicanto-spring-boot.zip"' build/docs-site/integrations/hibernate/index.html
+      - name: Run the Spring Boot example from the downloadable archive
+        run: |
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+          example_dir="$(mktemp -d)"
+          unzip -q build/docs-site/downloads/replicanto-spring-boot.zip -d "$example_dir"
+          cd "$example_dir"
+          compose() {
+            docker compose -p replicanto-docs-ci -f replicanto-postgres/compose.active-active.yaml "$@"
+          }
+          trap 'compose down -v' EXIT
+          compose up -d --wait
+          sh replicanto/gradlew --no-daemon -p replicanto-spring-boot bootJar --max-workers=2
+          python3 replicanto-spring-boot/bin/verify-stand.py
       - uses: actions/upload-pages-artifact@v4
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:

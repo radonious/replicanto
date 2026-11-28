@@ -1,0 +1,350 @@
+package io.github.radonious.replicanto.postgres
+
+import com.sun.net.httpserver.HttpServer
+import io.github.radonious.replicanto.OrSetAddition
+import io.github.radonious.replicanto.OrSetSnapshot
+import io.github.radonious.replicanto.OrSetTag
+import java.net.InetSocketAddress
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.file.Path
+import java.time.Duration
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.io.path.writeText
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class DecemberActiveActiveTest {
+    private val evidence: Path = Path.of(System.getProperty("replicanto.test.evidence"))
+    private val a1 = OrSetTag("A", 1)
+    private val b1 = OrSetTag("B", 1)
+    private val create = UUID(0, 101)
+    private val firstClose = UUID(0, 102)
+    private val activate = UUID(0, 103)
+    private val secondClose = UUID(0, 104)
+    private val createCommand = StoredCommand(create, teamId, "create", json("""{"name":"$TEAM_NAME","incidentId":"I42"}"""))
+    private val closeA = StoredCommand(firstClose, teamId, "close", json("""{"incidentId":"I42"}"""))
+    private val activateB = StoredCommand(activate, teamId, "activate", json("""{"incidentId":"I42"}"""))
+    private val secondCloseA = closeA.copy(id = secondClose)
+
+    @Test
+    fun verifiesAllFourteenStepsFromBothApisAndBothDatabases() {
+        val dir = evidence.resolve("steps")
+        ActiveActiveStand(dir).use { stand ->
+            stand.start()
+            val a = stand.a
+            val b = stand.b
+            val report = mutableListOf<String>()
+            val initial = Expected(setOf(a1), emptySet(), setOf("I42"))
+            val closed = Expected(setOf(a1), setOf(a1), emptySet())
+            val reactivated = Expected(setOf(a1, b1), emptySet(), setOf("I42"))
+            val merged = Expected(setOf(a1, b1), setOf(a1), setOf("I42"))
+            val removed = Expected(setOf(a1, b1), setOf(a1, b1), emptySet())
+            var aJournal = emptySet<StoredCommand>()
+            var bJournal = emptySet<StoredCommand>()
+
+            fun checkpoint(step: Int, expectedA: Expected?, expectedB: Expected?) {
+                report += a.checkpoint(step, expectedA, aJournal)
+                report += b.checkpoint(step, expectedB, bJournal)
+                println("Шаг $step проверен через HTTP и JDBC на A и B.")
+            }
+
+            assertEquals("A", a.db.identity())
+            assertEquals("B", b.db.identity())
+            assertFalse(a.automatic())
+            assertFalse(b.automatic())
+            a.link(false)
+            b.link(false)
+            checkpoint(0, null, null)
+
+            a.createTeam(create)
+            aJournal += createCommand
+            a.request("POST", "/sync/run", expect = 503)
+            b.request("POST", "/sync/run", expect = 503)
+            checkpoint(1, initial, null)
+
+            a.link(true)
+            b.link(true)
+            val firstSnapshot = a.export()
+            a.sendCycle()
+            checkpoint(2, initial, initial)
+
+            a.request("POST", "/sync/replay", firstSnapshot)
+            checkpoint(3, initial, initial)
+
+            a.link(false)
+            b.link(false)
+            checkpoint(4, initial, initial)
+
+            a.incident("close", firstClose)
+            aJournal += closeA
+            checkpoint(5, closed, initial)
+
+            b.incident("activate", activate)
+            bJournal += activateB
+            checkpoint(6, closed, reactivated)
+
+            a.link(true)
+            b.link(true)
+            a.sendCycle()
+            checkpoint(7, closed, merged)
+
+            b.sendCycle()
+            checkpoint(8, merged, merged)
+
+            val old = a.export()
+            assertEquals(setOf(a1), TeamSnapshotJson.decode(old).activeIncidents.removedTags)
+            checkpoint(9, merged, merged)
+
+            a.incident("close", secondClose)
+            aJournal += secondCloseA
+            checkpoint(10, removed, merged)
+
+            a.sendCycle()
+            checkpoint(11, removed, removed)
+
+            b.request("POST", "/sync/replay", old)
+            checkpoint(12, removed, removed)
+
+            a.request("POST", "/sync/replay", old)
+            checkpoint(13, removed, removed)
+
+            for (node in listOf(a, b)) {
+                val stored = node.db.state()
+                val exported = node.export()
+                node.rollbackActivation { assertEquals(exported, node.export()) }
+                assertEquals(stored, node.db.state())
+            }
+
+            val beforeA = a.db.state()
+            val beforeB = b.db.state()
+            a.stop()
+            b.stop()
+            a.assertWrongIdentityRejected()
+            a.start()
+            b.start()
+            assertEquals("A", a.db.identity())
+            assertEquals("B", b.db.identity())
+            assertEquals(beforeA, a.db.state())
+            assertEquals(beforeB, b.db.state())
+
+            dir.resolve("states.md").writeText(buildString {
+                appendLine("# Фактические состояния двух PostgreSQL")
+                appendLine()
+                appendLine("Реплики A и B работали в отдельных кластерах PostgreSQL ${a.db.version()} и ${b.db.version()}.")
+                appendLine("JVM — ${System.getProperty("java.vendor")} ${System.getProperty("java.runtime.version")}.")
+                appendLine("UUID команды — `$teamId`. Название — «$TEAM_NAME».")
+                appendLine("Метки A:1 и B:1 относятся к I42. Размер — полный HTTP-снимок команды в байтах UTF-8.")
+                appendLine()
+                appendLine("| Шаг | Реплика | Строки команды / снимка | Видимые | Добавления | Удаления | Локальные команды | Байт |")
+                appendLine("| --- | --- | ---: | --- | --- | --- | --- | ---: |")
+                report.forEach(::appendLine)
+            })
+            dir.resolve("snapshot-step09.json").writeText(old)
+            dir.resolve("snapshot-final-a.json").writeText(a.export())
+            dir.resolve("snapshot-final-b.json").writeText(b.export())
+        }
+    }
+
+    @Test
+    fun timerRecoversFromUnavailablePeerAndCanBePaused() {
+        ActiveActiveStand(evidence.resolve("timer")).use { stand ->
+            stand.start()
+            val a = stand.a
+            val b = stand.b
+            assertFalse(a.automatic())
+            b.stop()
+            a.createTeam(create)
+            a.request("POST", "/sync/run", expect = 503)
+            assertTrue(json(a.request("POST", "/sync/resume"))["automatic"].toString().toBooleanStrict())
+            b.start()
+            eventually(Duration.ofSeconds(12)) { b.db.state().teams.singleOrNull()?.activeIncidents == setOf("I42") }
+            assertFalse(json(a.request("POST", "/sync/pause"))["automatic"].toString().toBooleanStrict())
+            assertFalse(b.automatic())
+
+            b.incident("activate", activate)
+            b.request("POST", "/sync/resume")
+            eventually(Duration.ofSeconds(12)) {
+                a.db.state().snapshots.single().state.additions.map { it.tag }.toSet() == setOf(a1, b1)
+            }
+            b.request("POST", "/sync/pause")
+            val before = b.db.state()
+            a.incident("close", firstClose)
+            assertEquals(before, b.db.state())
+            a.sendCycle()
+            assertEquals(emptySet(), b.view().activeIncidents)
+        }
+    }
+
+    @Test
+    fun retriesLostAcknowledgementAndRejectsInvalidCommandsAndSnapshots() {
+        val proxy = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        Executors.newVirtualThreadPerTaskExecutor().use { executor ->
+            proxy.executor = executor
+            val releaseFirst = CountDownLatch(1)
+            val requests = CopyOnWriteArrayList<ByteArray>()
+            val committed = CopyOnWriteArrayList<DatabaseState>()
+            HttpClient.newHttpClient().use { forwarding ->
+                ActiveActiveStand(evidence.resolve("lost-ack"), aPeer = proxy.address.port).use { stand ->
+                    val a = stand.a
+                    val b = stand.b
+                    proxy.createContext("/") { incoming ->
+                        incoming.use {
+                            val body = incoming.requestBody.readAllBytes()
+                            val number = synchronized(requests) { requests.add(body); requests.size }
+                            val outbound = HttpRequest.newBuilder(b.uri(incoming.requestURI.path))
+                                .timeout(Duration.ofSeconds(5)).header("Content-Type", "application/json")
+                                .header(REPLICA_ID_HEADER, incoming.requestHeaders.getFirst(REPLICA_ID_HEADER))
+                                .PUT(HttpRequest.BodyPublishers.ofByteArray(body)).build()
+                            val response = forwarding.send(outbound, HttpResponse.BodyHandlers.ofByteArray())
+                            check(response.statusCode() == 200)
+                            committed.add(b.db.state())
+                            if (number == 1) {
+                                check(releaseFirst.await(10, TimeUnit.SECONDS))
+                            } else {
+                                incoming.sendResponseHeaders(response.statusCode(), response.body().size.toLong())
+                                incoming.responseBody.write(response.body())
+                            }
+                        }
+                    }
+                    proxy.start()
+                    try {
+                        stand.start()
+                        a.createTeam(create)
+                        val first = a.export()
+                        a.sendCycle()
+                        assertEquals(2, requests.size)
+                        assertContentEquals(first.toByteArray(Charsets.UTF_8), requests[0])
+                        assertContentEquals(requests[0], requests[1])
+                        assertEquals(2, committed.size)
+                        assertEquals(committed[0], committed[1])
+                        assertEquals(1, committed[0].teams.size)
+                        assertEquals(1, committed[0].snapshots.size)
+                        assertEquals(emptySet(), committed[0].journal)
+
+                        a.createTeam(create, expected = "ALREADY_APPLIED")
+                        a.incident("activate", activate)
+                        a.incident("activate", activate, expected = "ALREADY_APPLIED")
+                        assertEquals(setOf(a1, OrSetTag("A", 2)), a.tags())
+                        assertEquals(setOf(create, activate), a.db.state().journal.map { it.id }.toSet())
+                        val another = UUID(0, 105)
+                        a.incident("activate", another)
+                        assertEquals(setOf(a1, OrSetTag("A", 2), OrSetTag("A", 3)), a.tags())
+                        assertEquals(setOf(create, activate, another), a.db.state().journal.map { it.id }.toSet())
+
+                        val unchangedA = a.db.state()
+                        val unchangedB = b.db.state()
+                        a.request("POST", "/teams/$teamId/activate",
+                            """{"operationId":"$activate","incidentId":"I99"}""", 409)
+                        a.request("POST", "/teams", createPayload(create, "Другая команда"), 409)
+                        a.request("POST", "/teams", createPayload(UUID(0, 999), "Другая команда"), 409)
+                        b.request("PUT", "/teams/$teamId/snapshot", first.replace(TEAM_NAME, "Другая команда"), 409)
+                        b.request("PUT", "/teams/$teamId/snapshot", first.replace("\"version\":1", "\"version\":2"), 400)
+                        b.request("PUT", "/teams/$teamId/snapshot", first.replace("\"removedTags\":[]", """
+                            "removedTags":[{"replicaId":"C","counter":1}]
+                        """.trim()), 400)
+                        b.request("PUT", "/teams/$teamId/snapshot", first.replace("\"team\"", "\"wrong\""), 400)
+                        b.request("PUT", "/teams/$teamId/snapshot", first.replace("I42", "I\\u000042"), 400)
+                        b.request("PUT", "/teams/$teamId/snapshot", "{", 400)
+                        b.request("PUT", "/teams/${UUID(0, 999)}/snapshot", first, 400)
+                        assertEquals(unchangedA, a.db.state())
+                        assertEquals(unchangedB, b.db.state())
+                    } finally {
+                        releaseFirst.countDown()
+                        proxy.stop(0)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun importsPublishedDecemberSnapshotOverOriginalHttpEndpoint() {
+        val archived = checkNotNull(javaClass.getResource("/fixtures/december-team-snapshot.json")).readText()
+        ActiveActiveStand(evidence.resolve("published-team")).use { stand ->
+            stand.start()
+            for (node in listOf(stand.a, stand.b)) {
+                node.request("PUT", "/teams/$teamId/snapshot", archived)
+                node.checkpoint(0, Expected(setOf(a1, b1), setOf(a1, b1), emptySet()), emptySet())
+            }
+        }
+    }
+
+    @Test
+    fun refusesSnapshotWhenConfiguredPeerUsesTheSameReplicaId() {
+        ActiveActiveStand(evidence.resolve("same-id"), bId = "A").use { stand ->
+            stand.start()
+            stand.a.createTeam(create)
+            stand.a.request("POST", "/sync/run", expect = 503).also {
+                assertTrue("HTTP 409" in json(it).string("error"))
+            }
+            assertEquals(DatabaseState(emptyList(), emptyList(), emptySet()), stand.b.db.state())
+        }
+    }
+
+    private fun ActiveActiveStand.ReplicaNode.checkpoint(
+        step: Int,
+        expected: Expected?,
+        journal: Set<StoredCommand>,
+    ): String {
+        val stored = db.state()
+        assertEquals(journal, stored.journal, "$id, шаг $step, журнал")
+        if (expected == null) {
+            request("GET", "/teams/$teamId", expect = 404)
+            request("GET", "/teams/$teamId/snapshot", expect = 404)
+            assertEquals(emptyList(), stored.teams)
+            assertEquals(emptyList(), stored.snapshots)
+            return "| $step | $id | 0 / 0 | — | — | — | 0 | — |"
+        }
+        val view = TeamView(teamId, TEAM_NAME, expected.visible)
+        val snapshot = OrSetSnapshot(expected.additions.map { OrSetAddition("I42", it) }.toSet(), expected.removed)
+        assertEquals(view, view(), "$id, шаг $step, HTTP")
+        assertEquals(listOf(view), stored.teams, "$id, шаг $step, team")
+        assertEquals(listOf(StoredSnapshot("team", teamId, "active_incidents", snapshot)), stored.snapshots,
+            "$id, шаг $step, CRDT")
+        val body = export()
+        assertEquals(TeamSnapshot(teamId, TEAM_NAME, snapshot), TeamSnapshotJson.decode(body), "$id, шаг $step, снимок")
+        val bytes = body.toByteArray(Charsets.UTF_8).size
+        val visible = stored.teams.single().activeIncidents
+        val additions = stored.snapshots.single().state.additions.map { it.tag }.toSet()
+        val removed = stored.snapshots.single().state.removedTags
+        return "| $step | $id | ${stored.teams.size} / ${stored.snapshots.size} | " +
+            "${visible.joinToString().ifEmpty { "∅" }} (${visible.size}) | ${additions.printTags()} (${additions.size}) | " +
+            "${removed.printTags()} (${removed.size}) | ${stored.journal.size} | $bytes |"
+    }
+
+    private fun Set<OrSetTag>.printTags(): String = sortedBy { it.replicaId }
+        .joinToString { "${it.replicaId}:${it.counter}" }.ifEmpty { "∅" }
+
+    private fun ActiveActiveStand.ReplicaNode.createTeam(operationId: UUID, expected: String = "APPLIED") {
+        assertEquals(expected, json(request("POST", "/teams", createPayload(operationId))).string("result"))
+    }
+
+    private fun createPayload(operationId: UUID, name: String = TEAM_NAME): String =
+        """{"id":"$teamId","operationId":"$operationId","name":"$name","incidentId":"I42"}"""
+
+    private fun ActiveActiveStand.ReplicaNode.incident(action: String, operationId: UUID, expected: String = "APPLIED") {
+        assertEquals(expected, json(request("POST", "/teams/$teamId/$action",
+            """{"operationId":"$operationId","incidentId":"I42"}""")).string("result"))
+    }
+
+    private fun ActiveActiveStand.ReplicaNode.sendCycle() {
+        assertEquals("1", json(request("POST", "/sync/run"))["sent"].toString())
+    }
+
+    private fun ActiveActiveStand.ReplicaNode.automatic(): Boolean =
+        json(request("GET", "/sync"))["automatic"].toString().toBooleanStrict()
+
+    private fun ActiveActiveStand.ReplicaNode.tags(): Set<OrSetTag> =
+        TeamSnapshotJson.decode(export()).activeIncidents.additions.map { it.tag }.toSet()
+
+    private data class Expected(val additions: Set<OrSetTag>, val removed: Set<OrSetTag>, val visible: Set<String>)
+}

@@ -12,7 +12,7 @@ kotlin {
 }
 
 dependencies {
-    testImplementation("io.github.radonious:replicanto:0.1.0-SNAPSHOT")
+    implementation("io.github.radonious:replicanto:0.1.0-SNAPSHOT")
     testImplementation(kotlin("test-junit5"))
 }
 

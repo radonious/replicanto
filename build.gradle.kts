@@ -41,8 +41,28 @@ val buildGuides by tasks.registering(Exec::class) {
     commandLine("mkdocs", "build", "--strict")
     inputs.dir("docs")
     inputs.dir("docs-theme")
+    inputs.dir("consumer/src/main")
+    inputs.file("docs-hooks/snippets.py")
     inputs.files("mkdocs.yml", "docs-requirements.txt")
     outputs.dir(guidesDirectory)
+}
+
+val springBootExample by tasks.registering(Zip::class) {
+    group = "documentation"
+    description = "Упаковывает исходники примера Spring Boot и его Gradle-сборок."
+    archiveFileName.set("replicanto-spring-boot.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("examples"))
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+    from(layout.projectDirectory) {
+        include("LICENSE", ".java-version", "settings.gradle.kts", "build.gradle.kts")
+        include("gradlew", "gradlew.bat", "gradle/wrapper/**", "src/main/**")
+        into("replicanto")
+    }
+    from("examples") {
+        include("*/README.md", "*/build.gradle.kts", "*/settings.gradle.kts")
+        include("*/compose*.yaml", "*/bin/**", "*/src/**")
+    }
 }
 
 tasks.register<Sync>("buildDocumentation") {
@@ -52,6 +72,9 @@ tasks.register<Sync>("buildDocumentation") {
     from(buildGuides)
     from(apiReference) {
         into("api")
+    }
+    from(springBootExample) {
+        into("downloads")
     }
     into(layout.buildDirectory.dir("docs-site"))
 }

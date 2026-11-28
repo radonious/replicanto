@@ -1,5 +1,13 @@
 {% extends "base.html" %}
 
+{% macro guide_links() %}
+    <ul>
+    {% for item in nav %}
+        <li><a href="{{ item.url|url }}"{% if item.active %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
+    {% endfor %}
+    </ul>
+{% endmacro %}
+
 {% block extrahead %}
     <script src="{{ 'assets/theme.js'|url }}"></script>
 {% endblock %}
@@ -14,6 +22,7 @@
         <li><a class="nav-link active" aria-current="true" href="{{ nav.homepage.url|url }}">Руководства</a></li>
         <li><a class="nav-link" href="{{ 'api/index.html'|url }}">Справочник API</a></li>
     </ul>
+    <nav class="mobile-guides d-lg-none" aria-label="Страницы руководства">{{ guide_links() }}</nav>
 {% endblock %}
 
 {% block next_prev %}{% endblock %}
@@ -30,13 +39,7 @@
 
 {% block content %}
     <aside class="guide-sidebar">
-        <nav aria-label="Руководства">
-            <ul>
-            {% for item in nav %}
-                <li><a href="{{ item.url|url }}"{% if item.active %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
-            {% endfor %}
-            </ul>
-        </nav>
+        <nav aria-label="Страницы руководства">{{ guide_links() }}</nav>
     </aside>
     <main class="guide-content" id="main">
         {% include "content.html" %}

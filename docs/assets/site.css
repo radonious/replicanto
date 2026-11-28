@@ -173,16 +173,32 @@ body > .container > .row {
 
 .navbar :focus-visible { outline-color: #bcabff; }
 
-@media (max-width: 767px) {
+@media (max-width: 991px) {
     body > .container > .row {
         grid-template-columns: minmax(0, 1fr);
-        gap: .5rem;
     }
 
     .guide-sidebar {
-        border-right: 0;
-        border-bottom: 1px solid var(--guide-border);
-        padding: 0 0 .7rem;
-        position: static;
+        display: none;
+    }
+
+    .mobile-guides ul {
+        border-left: 1px solid #56565d;
+        list-style: none;
+        margin: .25rem 0 .5rem;
+        padding-left: .7rem;
+    }
+
+    .mobile-guides a {
+        color: #d1d1d6;
+        display: block;
+        font-size: .9rem;
+        padding: .4rem 0;
+        text-decoration: none;
+    }
+
+    .mobile-guides a:is(:hover, [aria-current="page"]) {
+        color: #fff;
+        text-decoration: underline;
     }
 }

@@ -1,0 +1,24 @@
+name: JVM tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version-file: .java-version
+      - name: Build, test and compare the JVM ABI
+        run: sh ./gradlew --no-daemon build checkKotlinAbi
+      - name: Test independent Java and Kotlin consumers
+        run: |
+          cp -R consumer ../replicanto-consumer
+          sh ./gradlew --no-daemon -p ../replicanto-consumer test

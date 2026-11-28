@@ -1,0 +1,25 @@
+site_name: Replicanto
+site_description: Документация библиотеки Replicanto
+site_url: https://radonious.github.io/replicanto/
+repo_url: https://github.com/radonious/replicanto
+edit_uri: edit/main/docs/
+site_dir: build/mkdocs
+theme:
+  name: mkdocs
+  locale: ru
+plugins:
+  - search:
+      lang: [ru, en]
+markdown_extensions:
+  - fenced_code
+  - tables
+validation:
+  links:
+    anchors: warn
+    unrecognized_links: warn
+nav:
+  - Главная: index.md
+  - Быстрый старт: getting-started.md
+  - OR-Set и обмен снимками: replication/or-set.md
+  - Hibernate, PostgreSQL и Spring Boot: integrations/hibernate.md
+  - Как обновлять документацию: contributing/documentation.md

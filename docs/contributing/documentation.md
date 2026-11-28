@@ -25,3 +25,7 @@ python -m http.server --bind 127.0.0.1 --directory build/docs-site 8000
 ## Публикация
 
 Workflow `Documentation` собирает сайт в pull request. После обновления `main` он публикует готовую сборку в GitHub Pages. Для первого запуска в настройках репозитория выберите **Pages → Build and deployment → Source → GitHub Actions**. Для приватного репозитория доступность Pages зависит от [тарифа GitHub](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
+
+## Выпуск пакетов
+
+Workflow `JVM tests and packages` сначала проверяет ядро и подключение через тестовый Maven-репозиторий в чистом проекте. После успешной проверки он публикует SNAPSHOT из `main` или фиксированную версию по тегу `v<версия>`, затем повторяет потребительские тесты через GitHub Packages. Для публикации workflow использует встроенный `GITHUB_TOKEN`.

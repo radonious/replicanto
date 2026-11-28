@@ -1,5 +1,35 @@
 # Быстрый старт
 
+## Подключение через GitHub Packages
+
+Для сборки приложения нужен JDK 25 или новее. Добавьте репозиторий и зависимость в `build.gradle.kts`:
+
+```kotlin
+repositories {
+    mavenCentral()
+    maven {
+        url = uri("https://maven.pkg.github.com/radonious/replicanto")
+        credentials {
+            username = providers.environmentVariable("GITHUB_ACTOR").orNull
+            password = providers.environmentVariable("GITHUB_TOKEN").orNull
+        }
+        content {
+            includeModule("io.github.radonious", "replicanto")
+        }
+    }
+}
+
+dependencies {
+    implementation("io.github.radonious:replicanto:0.1.0-SNAPSHOT")
+}
+```
+
+Укажите в `GITHUB_ACTOR` логин GitHub, а в `GITHUB_TOKEN` — классический токен с правом `read:packages`. GitHub Packages требует авторизацию при скачивании даже для публичного пакета. [Документация GitHub о токенах](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-gradle-registry#authenticating-to-github-packages)
+
+После успешных проверок в `main` CI обновляет `0.1.0-SNAPSHOT`. Команда `./gradlew --refresh-dependencies build` обновляет зависимости в стороннем проекте. Для воспроизводимой сборки укажите опубликованную версию тега. Например, после публикации тега `v0.1.0-alpha.1` координаты будут `io.github.radonious:replicanto:0.1.0-alpha.1`.
+
+## Подключение исходников
+
 Для локального подключения нужен JDK 25. Разместите приложение и исходники `replicanto/` в соседних папках. В `settings.gradle.kts` приложения подключите сборку:
 
 ```kotlin

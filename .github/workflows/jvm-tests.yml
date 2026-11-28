@@ -1,6 +1,10 @@
-name: JVM tests
+name: JVM tests and packages
 
-on: [push, pull_request]
+on:
+  push:
+    branches: ['**']
+    tags: ['v[0-9]*']
+  pull_request:
 
 permissions:
   contents: read
@@ -8,6 +12,8 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.value }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -16,9 +22,83 @@ jobs:
         with:
           distribution: temurin
           java-version-file: .java-version
-      - name: Build, test and compare the JVM ABI
-        run: sh ./gradlew --no-daemon build checkKotlinAbi
+      - name: Determine the package version
+        id: version
+        shell: bash
+        run: |
+          version="$(sed -n 's/^replicantoSnapshotVersion=//p' gradle.properties)"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ || "$version" == *-SNAPSHOT ]]; then
+              echo "::error::Use a fixed version tag such as v0.1.0 or v0.1.0-alpha.1"
+              exit 1
+            fi
+          fi
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+          echo "ORG_GRADLE_PROJECT_replicantoVersion=$version" >> "$GITHUB_ENV"
+      - name: Build, check the JVM ABI and stage the library
+        run: sh ./gradlew --no-daemon build checkKotlinAbi publishReplicantoPublicationToVerificationRepository
       - name: Test independent Java and Kotlin consumers
         run: |
-          cp -R consumer ../replicanto-consumer
-          sh ./gradlew --no-daemon -p ../replicanto-consumer test
+          consumer_dir="$(mktemp -d)"
+          cp -R consumer/. "$consumer_dir/"
+          sh ./gradlew --no-daemon -p "$consumer_dir" "-PreplicantoRepository=$PWD/build/verification-repository" test
+
+  publish:
+    needs: test
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: github-packages-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      ORG_GRADLE_PROJECT_replicantoVersion: ${{ needs.test.outputs.version }}
+      ORG_GRADLE_PROJECT_replicantoPackagesRepository: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version-file: .java-version
+      - name: Check the publication target
+        id: target
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            latest="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+            if [[ "$latest" != "$GITHUB_SHA" ]]; then
+              echo "A newer commit is on main. Skipping this snapshot."
+              exit 0
+            fi
+          else
+            version="$ORG_GRADLE_PROJECT_replicantoVersion"
+            repo="https://maven.pkg.github.com/$GITHUB_REPOSITORY"
+            status="$(curl -sS --retry 2 -o /dev/null -w '%{http_code}' --user "$GITHUB_ACTOR:$GH_TOKEN" \
+              "$repo/io/github/radonious/replicanto/$version/replicanto-$version.pom")"
+            if [[ "$status" != 404 ]]; then
+              echo "::error::Expected HTTP 404 for a new fixed version, got $status"
+              exit 1
+            fi
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+      - name: Publish to GitHub Packages
+        if: steps.target.outputs.publish == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: sh ./gradlew --no-daemon publishReplicantoPublicationToGitHubPackagesRepository
+      - name: Verify the published dependency
+        if: steps.target.outputs.publish == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          consumer_dir="$(mktemp -d)"
+          cp -R consumer/. "$consumer_dir/"
+          sh ./gradlew --no-daemon --refresh-dependencies -p "$consumer_dir" \
+            "-PreplicantoRepository=https://maven.pkg.github.com/$GITHUB_REPOSITORY" test

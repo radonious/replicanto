@@ -7,6 +7,9 @@ site_dir: build/mkdocs
 theme:
   name: mkdocs
   locale: ru
+  custom_dir: docs-theme
+extra_css:
+  - assets/site.css
 plugins:
   - search:
       lang: [ru, en]

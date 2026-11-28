@@ -1,0 +1,204 @@
+:root,
+[data-bs-theme="light"] {
+    --guide-bg: #fff;
+    --guide-text: #27282c;
+    --guide-muted: #5e6069;
+    --guide-border: #dedee3;
+    --guide-surface: #f4f4f4;
+    --guide-accent: #5031b5;
+    --guide-active: #eeebfa;
+}
+
+[data-bs-theme="dark"] {
+    --guide-bg: #262628;
+    --guide-text: #f3f3f5;
+    --guide-muted: #bcbcc4;
+    --guide-border: #46464b;
+    --guide-surface: #303033;
+    --guide-accent: #bcabff;
+    --guide-active: #3d3d41;
+}
+
+body {
+    --bs-body-bg: var(--guide-bg);
+    --bs-body-color: var(--guide-text);
+    --bs-border-color: var(--guide-border);
+    --bs-link-color: var(--guide-accent);
+    --bs-link-hover-color: var(--guide-accent);
+    background: var(--guide-bg);
+    color: var(--guide-text);
+    font: 16px/1.65 Inter, system-ui, sans-serif;
+}
+
+body::before {
+    content: none;
+}
+
+.navbar.bg-primary {
+    --bs-navbar-color: #d1d1d6;
+    --bs-navbar-hover-color: #fff;
+    --bs-navbar-active-color: #fff;
+    --bs-navbar-brand-color: #fff;
+    background: #27282c !important;
+    border-bottom: 1px solid #45454c;
+    min-height: 3.75rem;
+}
+
+.navbar > .container,
+body > .container {
+    max-width: 90rem;
+    padding-inline: clamp(1rem, 3vw, 2.5rem);
+}
+
+.navbar-brand {
+    font-size: 1rem;
+    font-weight: 600;
+    margin-right: 1.5rem;
+}
+
+.navbar .nav-link {
+    font-size: .9rem;
+}
+
+.skip-link:focus {
+    background: #27282c;
+    color: #fff;
+    inset: .5rem auto auto .5rem;
+    padding: .4rem .75rem;
+    position: absolute;
+    z-index: 1;
+}
+
+.section-nav {
+    gap: .35rem;
+}
+
+.theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+}
+
+body > .container > .row {
+    display: grid;
+    grid-template-columns: 15.5rem minmax(0, 1fr);
+    gap: clamp(1.5rem, 4vw, 3rem);
+    margin: 0;
+}
+
+.guide-sidebar {
+    align-self: start;
+    border-right: 1px solid var(--guide-border);
+    padding: 1rem 1rem 1rem 0;
+    position: sticky;
+    top: 4.75rem;
+}
+
+.guide-sidebar ul {
+    display: grid;
+    gap: .25rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.guide-sidebar a {
+    border-radius: .3rem;
+    color: var(--guide-muted);
+    display: block;
+    font-size: .9rem;
+    line-height: 1.4;
+    padding: .6rem .75rem;
+    text-decoration: none;
+}
+
+.guide-sidebar a:hover,
+.guide-sidebar a[aria-current="page"] {
+    background: var(--guide-active);
+    color: var(--guide-text);
+}
+
+.guide-sidebar a[aria-current="page"] {
+    box-shadow: inset 2px 0 var(--guide-accent);
+    font-weight: 600;
+}
+
+.guide-content {
+    min-width: 0;
+    max-width: 53rem;
+    padding: .9rem 0 3rem;
+}
+
+.guide-content h1,
+.guide-content h2,
+.guide-content h3 {
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.guide-content h1 { font-size: clamp(1.75rem, 4vw, 2.35rem); margin-bottom: 1rem; }
+.guide-content h2 { font-size: 1.4rem; margin: 2rem 0 .75rem; }
+.guide-content h3 { font-size: 1.15rem; margin: 1.5rem 0 .65rem; }
+.guide-content a { color: var(--guide-accent); text-underline-offset: 3px; }
+
+.guide-content code {
+    background: var(--guide-surface);
+    border: 0;
+    border-radius: .25rem;
+    font-family: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+
+.guide-content pre {
+    background: var(--guide-surface);
+    border: 1px solid var(--guide-border);
+    border-radius: .4rem;
+}
+
+.guide-content pre code {
+    background: transparent;
+    font-size: .85rem;
+    line-height: 1.55;
+    padding: .9rem 1rem;
+}
+
+.guide-content table {
+    display: block;
+    overflow-x: auto;
+}
+
+:focus-visible {
+    outline: 2px solid var(--guide-accent);
+    outline-offset: 2px;
+}
+
+.navbar :focus-visible { outline-color: #bcabff; }
+
+@media (max-width: 991px) {
+    body > .container > .row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .guide-sidebar {
+        display: none;
+    }
+
+    .mobile-guides ul {
+        border-left: 1px solid #56565d;
+        list-style: none;
+        margin: .25rem 0 .5rem;
+        padding-left: .7rem;
+    }
+
+    .mobile-guides a {
+        color: #d1d1d6;
+        display: block;
+        font-size: .9rem;
+        padding: .4rem 0;
+        text-decoration: none;
+    }
+
+    .mobile-guides a:is(:hover, [aria-current="page"]) {
+        color: #fff;
+        text-decoration: underline;
+    }
+}

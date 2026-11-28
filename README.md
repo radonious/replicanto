@@ -1,6 +1,6 @@
 # Replicanto
 
-Библиотека CRDT на Kotlin, разрабатываемая в рамках магистерской диссертации.
+Библиотека CRDT на Kotlin/JVM для репликации данных.
 
 [Руководства и справочник API](https://radonious.github.io/replicanto/) · [Локальная сборка документации](docs/contributing/documentation.md)
 

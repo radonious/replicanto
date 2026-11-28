@@ -18,7 +18,7 @@
 
 ## Запуск Spring Boot из исходного архива
 
-<a href="../../downloads/replicanto-spring-boot.zip" download>Скачать исходники Spring Boot-примера</a>. Архив содержит три соседние Gradle-сборки, Compose-файл для двух PostgreSQL и проверочный сценарий. Источники архива берутся из той же версии репозитория, что и этот сайт.
+Скачайте `replicanto-spring-boot.zip` из раздела **Artifacts** последнего успешного запуска [Documentation для `main`](https://github.com/radonious/replicanto/actions/workflows/documentation.yml?query=branch%3Amain+is%3Asuccess). Для скачивания войдите в GitHub под аккаунтом с доступом на чтение репозитория. ZIP содержит три соседние Gradle-сборки, Compose-файл для двух PostgreSQL и проверочный сценарий.
 
 Понадобятся JDK 25 с настроенным `JAVA_HOME`, Docker с Compose, Python 3.10+ и клиент `psql` в `PATH`. Для первой сборки Gradle требуется доступ к интернету. Распакуйте архив в пустую папку и выполните из неё:
 

@@ -47,7 +47,7 @@ val buildGuides by tasks.registering(Exec::class) {
     outputs.dir(guidesDirectory)
 }
 
-val springBootExample by tasks.registering(Zip::class) {
+tasks.register<Zip>("springBootExample") {
     group = "documentation"
     description = "Упаковывает исходники примера Spring Boot и его Gradle-сборок."
     archiveFileName.set("replicanto-spring-boot.zip")
@@ -72,9 +72,6 @@ tasks.register<Sync>("buildDocumentation") {
     from(buildGuides)
     from(apiReference) {
         into("api")
-    }
-    from(springBootExample) {
-        into("downloads")
     }
     into(layout.buildDirectory.dir("docs-site"))
 }

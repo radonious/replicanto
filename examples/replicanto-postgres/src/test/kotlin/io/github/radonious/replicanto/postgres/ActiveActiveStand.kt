@@ -32,45 +32,47 @@ internal class ActiveActiveStand(
     private val evidence: Path,
     bId: String = "B",
     aPeer: Int? = null,
+    private val fourReplicas: Boolean = false,
 ) : AutoCloseable {
     private val suffix = UUID.randomUUID().toString().replace("-", "")
     private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build()
-    val a = ReplicaNode("A", availablePort(), StandDatabase("A", "aa_a_$suffix"))
-    val b = ReplicaNode(bId, generateSequence(::availablePort).first { it != a.port }, StandDatabase("B", "aa_b_$suffix"))
+    private val sides = if (fourReplicas) listOf("A", "B", "C", "D") else listOf("A", "B")
+    private val ports = generateSequence(::availablePort).distinct().take(sides.size).toList()
+    val nodes = sides.mapIndexed { index, side ->
+        ReplicaNode(if (side == "B") bId else side, ports[index], StandDatabase(side, "aa_${side.lowercase()}_$suffix"))
+    }
+    val a = nodes[0]
+    val b = nodes[1]
 
     init {
-        a.peerPort = aPeer ?: b.port
-        b.peerPort = a.port
+        nodes.forEachIndexed { index, node ->
+            node.peerPorts = listOfNotNull(nodes.getOrNull(index - 1)?.port, nodes.getOrNull(index + 1)?.port)
+        }
+        if (aPeer != null) a.peerPorts = listOf(aPeer)
         Files.createDirectories(evidence)
     }
 
     fun start() {
-        assertNotEquals(a.db.clusterId(), b.db.clusterId(), "Для A и B нужны независимые экземпляры PostgreSQL.")
-        a.start()
-        b.start()
+        assertEquals(nodes.size, nodes.map { it.db.clusterId() }.distinct().size,
+            "Для каждой реплики нужен отдельный кластер PostgreSQL.")
+        nodes.forEach { it.start() }
     }
 
     override fun close() {
-        try {
-            a.stop()
-        } finally {
-            try {
-                b.stop()
-            } finally {
-                try {
-                    a.db.clean()
-                } finally {
-                    client.close()
-                    b.db.clean()
-                }
+        val cleanup = nodes.map { it::stop } + nodes.map { it.db::clean } + client::close
+        var failure: Throwable? = null
+        for (action in cleanup) {
+            runCatching(action).exceptionOrNull()?.let {
+                if (failure == null) failure = it else failure.addSuppressed(it)
             }
         }
+        failure?.let { throw it }
     }
 
     inner class ReplicaNode(val id: String, val port: Int, val db: StandDatabase) {
         private var process: Process? = null
         private var launches = 0
-        var peerPort: Int = 0
+        var peerPorts: List<Int> = emptyList()
 
         fun start() {
             val (started, log) = launch(id)
@@ -112,12 +114,18 @@ internal class ActiveActiveStand(
                     "REPLICANTO_JDBC_USER" to db.user,
                     "REPLICANTO_JDBC_PASSWORD" to db.password,
                     "REPLICANTO_DB_SCHEMA" to db.schema,
-                    "REPLICANTO_PEER_URL" to "http://127.0.0.1:$peerPort",
                     "REPLICANTO_SYNC_AUTO" to "false",
                     "REPLICANTO_SYNC_INTERVAL_MS" to "200",
                     "REPLICANTO_HTTP_TIMEOUT_MS" to "1200",
                 ),
             )
+            process.environment().remove("REPLICANTO_PEER_URL")
+            process.environment().remove("REPLICANTO_PEER_URLS")
+            if (fourReplicas) {
+                process.environment()["REPLICANTO_PEER_URLS"] = peerPorts.joinToString(",") { "http://127.0.0.1:$it" }
+            } else {
+                process.environment()["REPLICANTO_PEER_URL"] = "http://127.0.0.1:${peerPorts.single()}"
+            }
             return process.start() to log
         }
 
@@ -184,7 +192,7 @@ internal class ActiveActiveStand(
 
 internal class StandDatabase(val side: String, val schema: String) {
     val url: String = System.getenv("REPLICANTO_JDBC_${side}_URL")
-        ?: "jdbc:postgresql://127.0.0.1:${System.getenv("REPLICANTO_DB_${side}_PORT") ?: if (side == "A") "55433" else "55434"}/replicanto"
+        ?: "jdbc:postgresql://127.0.0.1:${System.getenv("REPLICANTO_DB_${side}_PORT") ?: (55433 + (side.single() - 'A'))}/replicanto"
     val user: String = System.getenv("REPLICANTO_JDBC_USER") ?: "replicanto"
     val password: String = System.getenv("REPLICANTO_JDBC_PASSWORD") ?: "replicanto_local"
     private val snapshots = OrSetSnapshotJson.forStrings()

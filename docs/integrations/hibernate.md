@@ -37,3 +37,15 @@ python3 replicanto-spring-boot/bin/verify-stand.py
 ```sh
 docker compose -p replicanto-spring-guide -f replicanto-postgres/compose.active-active.yaml down
 ```
+
+## Проверка четырёх реплик
+
+Распакуйте тот же исходный архив. Профиль `four` запускает четыре независимые PostgreSQL на портах 55433–55436. Задача `fourReplicaTest` запускает четыре JVM-сервиса и соединяет их цепочкой `A ↔ B ↔ C ↔ D`.
+
+```sh
+docker compose -p replicanto-four-guide --profile four -f replicanto-postgres/compose.active-active.yaml up -d --wait
+sh replicanto/gradlew -p replicanto-postgres fourReplicaTest --max-workers=2
+docker compose -p replicanto-four-guide --profile four -f replicanto-postgres/compose.active-active.yaml down
+```
+
+Тест проверяет доставку из A в D через промежуточные узлы, разрыв B–C и сходимость полного OR-Set на всех четырёх репликах. После восстановления связи конкурентное добавление видно везде. После следующего удаления старый снимок не восстанавливает инцидент. Состояния из HTTP и PostgreSQL сверяются на каждом контрольном шаге. Таблица состояний и логи сохраняются в `replicanto-postgres/build/reports/four-replicas/`.

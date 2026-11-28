@@ -26,7 +26,7 @@ internal data class ReplicaConfig(
     val jdbcUser: String,
     val jdbcPassword: String,
     val schema: String,
-    val peerUrl: URI?,
+    val peerUrls: List<URI>,
     val exchangeInterval: Duration,
     val automaticExchange: Boolean,
     val httpTimeout: Duration,
@@ -40,25 +40,34 @@ internal data class ReplicaConfig(
             val id = required("REPLICANTO_REPLICA_ID")
             val port = required("REPLICANTO_HTTP_PORT").toInt()
             val schema = env["REPLICANTO_DB_SCHEMA"] ?: "public"
-            val peer = env["REPLICANTO_PEER_URL"]?.let(::URI)
+            val singlePeer = env["REPLICANTO_PEER_URL"]
+            val peerList = env["REPLICANTO_PEER_URLS"]
+            require(singlePeer == null || peerList == null) { "Задайте REPLICANTO_PEER_URL или REPLICANTO_PEER_URLS." }
+            val peers = (peerList?.split(',') ?: listOfNotNull(singlePeer)).map(::peerAddress)
+            require(peers.distinct().size == peers.size) { "Адреса соседей должны различаться." }
             val interval = (env["REPLICANTO_SYNC_INTERVAL_MS"] ?: "500").toLong()
             val automatic = env["REPLICANTO_SYNC_AUTO"]?.toBooleanStrict() ?: false
             val timeout = (env["REPLICANTO_HTTP_TIMEOUT_MS"] ?: "2000").toLong()
             require(port in 0..65535)
             require(schema.matches(Regex("[a-z_][a-z0-9_]{0,62}"))) { "Некорректное имя схемы." }
-            require(peer == null || (peer.scheme == "http" && peer.host != null && peer.port in 1..65535)) {
-                "Адрес соседа должен содержать схему http, хост и порт."
-            }
             require(interval > 0 && timeout > 0) { "Интервал и тайм-аут должны быть положительными." }
-            require(!automatic || peer != null) { "Для таймера задайте адрес соседа." }
+            require(!automatic || peers.isNotEmpty()) { "Для таймера задайте адрес соседа." }
             return ReplicaConfig(
                 id, env["REPLICANTO_HTTP_HOST"] ?: "127.0.0.1", port,
                 required("REPLICANTO_JDBC_URL"), required("REPLICANTO_JDBC_USER"),
-                env["REPLICANTO_JDBC_PASSWORD"] ?: "", schema, peer,
+                env["REPLICANTO_JDBC_PASSWORD"] ?: "", schema, peers,
                 Duration.ofMillis(interval), automatic, Duration.ofMillis(timeout),
             )
         }
     }
+}
+
+internal fun peerAddress(source: String): URI {
+    val address = URI.create(source.trim())
+    require(address.scheme == "http" && address.host != null && address.port in 1..65535) {
+        "Адрес соседа должен содержать схему http, хост и порт."
+    }
+    return address.resolve("/")
 }
 
 internal fun main() {
@@ -197,14 +206,15 @@ private class ReplicaHttpApi(
             "POST" to listOf("resume") -> status(sync.setAutomatic(true))
             "POST" to listOf("run") -> ok(buildJsonObject { put("sent", sync.run()) }.toString())
             "POST" to listOf("replay") -> {
-                sync.replay(exchange.source())
-                ok("""{"sent":1}""")
+                ok(buildJsonObject { put("sent", sync.replay(exchange.source())) }.toString())
             }
             "POST" to listOf("link") -> {
-                val enabled = (jsonObject(exchange.source(), "enabled")["enabled"] as? JsonPrimitive)
+                val payload = jsonObject(exchange.source(), "enabled", optionalFields = setOf("peer"))
+                val enabled = (payload["enabled"] as? JsonPrimitive)
                     ?.takeUnless { it.isString }?.booleanOrNull
                     ?: throw IllegalArgumentException("Для enabled нужно логическое значение.")
-                status(sync.setLink(enabled))
+                val peer = if ("peer" in payload) peerAddress(payload.string("peer")) else null
+                status(sync.setLink(enabled, peer))
             }
             else -> problem(404, "Маршрут не найден.")
         }

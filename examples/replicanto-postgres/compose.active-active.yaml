@@ -29,6 +29,24 @@ services:
     volumes:
       - postgres-b:/var/lib/postgresql/data
 
+  postgres-c:
+    <<: *postgres
+    profiles: [four]
+    ports:
+      - "127.0.0.1:${REPLICANTO_DB_C_PORT:-55435}:5432"
+    volumes:
+      - postgres-c:/var/lib/postgresql/data
+
+  postgres-d:
+    <<: *postgres
+    profiles: [four]
+    ports:
+      - "127.0.0.1:${REPLICANTO_DB_D_PORT:-55436}:5432"
+    volumes:
+      - postgres-d:/var/lib/postgresql/data
+
 volumes:
   postgres-a:
   postgres-b:
+  postgres-c:
+  postgres-d:

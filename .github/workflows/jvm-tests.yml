@@ -20,5 +20,11 @@ jobs:
         run: sh ./gradlew --no-daemon build checkKotlinAbi
       - name: Test independent Java and Kotlin consumers
         run: |
-          cp -R consumer ../replicanto-consumer
-          sh ./gradlew --no-daemon -p ../replicanto-consumer test
+          consumer_dir="$(mktemp -d)"
+          cp -R consumer/. "$consumer_dir/"
+          unzip -q build/distributions/replicanto-jvm.zip -d "$consumer_dir"
+          sh ./gradlew --no-daemon -p "$consumer_dir" test
+
+          java_example="$consumer_dir/src/main/java/io/github/radonious/replicanto/consumer/QuickStartJava.java"
+          javac -cp "$consumer_dir/libs/replicanto/*" -d "$consumer_dir/classes" "$java_example"
+          java -cp "$consumer_dir/classes:$consumer_dir/libs/replicanto/*" io.github.radonious.replicanto.consumer.QuickStartJava

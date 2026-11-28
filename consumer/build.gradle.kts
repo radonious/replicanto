@@ -12,7 +12,7 @@ kotlin {
 }
 
 dependencies {
-    implementation("io.github.radonious:replicanto:0.1.0-SNAPSHOT")
+    implementation(fileTree("libs/replicanto") { include("*.jar") })
     testImplementation(kotlin("test-junit5"))
 }
 

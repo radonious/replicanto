@@ -30,6 +30,27 @@ tasks.test {
     useJUnitPlatform()
 }
 
+val jvmDistribution by tasks.registering(Zip::class) {
+    group = "distribution"
+    description = "Собирает JAR Replicanto с зависимостями для локального подключения."
+    archiveFileName.set("replicanto-jvm.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+    from("LICENSE")
+    from("licenses") {
+        into("licenses")
+    }
+    into("libs/replicanto") {
+        from(tasks.jar)
+        from(configurations.runtimeClasspath)
+    }
+}
+
+tasks.assemble {
+    dependsOn(jvmDistribution)
+}
+
 dokka {
     pluginsConfiguration.html {
         templatesDir.set(layout.projectDirectory.dir("dokka-templates"))
@@ -55,7 +76,7 @@ val springBootExample by tasks.registering(Zip::class) {
     isPreserveFileTimestamps = false
     isReproducibleFileOrder = true
     from(layout.projectDirectory) {
-        include("LICENSE", ".java-version", "settings.gradle.kts", "build.gradle.kts")
+        include("LICENSE", "licenses/**", ".java-version", "settings.gradle.kts", "build.gradle.kts")
         include("gradlew", "gradlew.bat", "gradle/wrapper/**", "src/main/**")
         into("replicanto")
     }
@@ -74,6 +95,9 @@ tasks.register<Sync>("buildDocumentation") {
         into("api")
     }
     from(springBootExample) {
+        into("downloads")
+    }
+    from(jvmDistribution) {
         into("downloads")
     }
     into(layout.buildDirectory.dir("docs-site"))

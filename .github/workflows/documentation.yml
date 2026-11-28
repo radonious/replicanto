@@ -35,6 +35,8 @@ jobs:
           test -s build/docs-site/index.html
           test -s build/docs-site/api/index.html
           test -s build/docs-site/downloads/replicanto-spring-boot.zip
+          test -s build/docs-site/downloads/replicanto-jvm.zip
+          grep -qF 'href="../downloads/replicanto-jvm.zip"' build/docs-site/getting-started/index.html
           grep -qF 'href="../../downloads/replicanto-spring-boot.zip"' build/docs-site/integrations/hibernate/index.html
       - name: Run the Spring Boot example from the downloadable archive
         run: |

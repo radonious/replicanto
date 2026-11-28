@@ -16,6 +16,7 @@ plugins:
 hooks:
   - docs-hooks/snippets.py
 markdown_extensions:
+  - attr_list
   - fenced_code
   - tables
 validation:

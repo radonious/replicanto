@@ -32,23 +32,19 @@ export JAVA_HOME="$(/usr/libexec/java_home -v 25.0.2)"
 
 В GitHub Actions `actions/setup-java` выбирает Temurin по файлу `.java-version`. Wrapper выполняет `build checkKotlinAbi` и запускает тесты независимой сборки-потребителя. При изменении публичного API сравните эталон в `api/replicanto.api` с выводом `updateKotlinAbi` и проверьте клиентские примеры. [Конфигурация GitHub Actions](.github/workflows/jvm-tests.yml)
 
-### Подключение локальной сборки
+### Подключение JAR
 
-Реализация CRDT находится в `src/main/kotlin`, модульные тесты — в `src/test/kotlin`. Сквозные сценарии проверяют публичный API библиотеки из отдельных проектов. Чтобы подключить Replicanto в соседнем Gradle-проекте, добавьте `includeBuild("../replicanto")` в `settings.gradle.kts` и объявите зависимость `io.github.radonious:replicanto:0.1.0-SNAPSHOT`. [Составные сборки Gradle](https://docs.gradle.org/current/userguide/composite_builds.html)
+Команда `sh ./gradlew jar` собирает основной JAR в `build/libs/`. Для подключения в отдельном приложении соберите комплект с зависимостями.
 
-```kotlin
-// settings.gradle.kts соседнего проекта
-includeBuild("../replicanto")
+```sh
+sh ./gradlew jvmDistribution
 ```
 
-```kotlin
-// build.gradle.kts проекта-потребителя
-repositories {
-    mavenCentral()
-}
+Распакуйте `build/distributions/replicanto-jvm.zip` и перенесите `libs/replicanto/` в приложение. В `build.gradle.kts` приложения укажите локальные файлы.
 
+```kotlin
 dependencies {
-    implementation("io.github.radonious:replicanto:0.1.0-SNAPSHOT")
+    implementation(fileTree("libs/replicanto") { include("*.jar") })
 }
 ```
 
@@ -105,4 +101,4 @@ class Example {
 }
 ```
 
-Из корня `replicanto/` запустите оба потребительских теста через `sh ./gradlew -p consumer test --max-workers=2`. Директория `consumer/` содержит собственную Gradle-сборку. В CI она копируется рядом с `replicanto/` для проверки подключения из соседнего проекта.
+Директория `consumer/` содержит независимую Gradle-сборку, которая загружает библиотеку из файлов JAR. CI копирует потребителя в чистую папку и выполняет оба примера, в том числе отдельный запуск Java с JDK и JAR из архива. [Команды проверки](docs/contributing/documentation.md)

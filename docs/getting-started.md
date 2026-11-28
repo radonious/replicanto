@@ -1,20 +1,18 @@
 # Быстрый старт
 
-Для локального подключения нужен JDK 25. Разместите приложение и исходники `replicanto/` в соседних папках. В `settings.gradle.kts` приложения подключите сборку:
+Для подключения нужен JDK 25 или новее. <a href="../downloads/replicanto-jvm.zip" download>Скачайте JVM-дистрибутив Replicanto</a>, распакуйте его и перенесите папку `libs/replicanto/` в корень своего проекта. В ZIP лежат обычный JAR библиотеки и отдельные JAR её зависимостей.
 
-```kotlin
-includeBuild("../replicanto")
+Чтобы собрать тот же комплект из исходников Replicanto, выполните команду из корня репозитория. Архив появится в `build/distributions/replicanto-jvm.zip`.
+
+```sh
+sh ./gradlew jvmDistribution
 ```
 
-В `build.gradle.kts` приложения добавьте зависимость:
+В `build.gradle.kts` приложения укажите локальные файлы.
 
 ```kotlin
-repositories {
-    mavenCentral()
-}
-
 dependencies {
-    implementation("io.github.radonious:replicanto:0.1.0-SNAPSHOT")
+    implementation(fileTree("libs/replicanto") { include("*.jar") })
 }
 ```
 
@@ -30,8 +28,11 @@ dependencies {
 
 В обоих примерах после первого обмена на двух репликах остаётся `I42`. После второго удаления и повторной доставки старого снимка оба множества пусты. Примеры завершаются без вывода, если все проверки выполнены.
 
-Из корня исходников Replicanto можно собрать и выполнить оба примера через тесты потребителя:
+Пример Java можно выполнить с JDK и распакованными JAR. Сохраните код как `QuickStartJava.java` в своём проекте.
 
 ```sh
-sh ./gradlew -p consumer test
+javac -cp "libs/replicanto/*" -d classes QuickStartJava.java
+java -cp "classes:libs/replicanto/*" io.github.radonious.replicanto.consumer.QuickStartJava
 ```
+
+В Windows используйте разделитель `;` между двумя элементами classpath в команде `java`. [Проверка дистрибутива в независимом проекте](contributing/documentation.md#consumer-verification)

@@ -1,0 +1,11 @@
+Компоненты JVM-дистрибутива с лицензией Apache 2.0
+
+- Kotlin Standard Library (org.jetbrains.kotlin:kotlin-stdlib)
+  https://github.com/JetBrains/kotlin
+- kotlinx.serialization Core и JSON
+  (org.jetbrains.kotlinx:kotlinx-serialization-core-jvm и kotlinx-serialization-json-jvm)
+  https://github.com/Kotlin/kotlinx.serialization
+- JetBrains Java Annotations (org.jetbrains:annotations)
+  https://github.com/JetBrains/java-annotations
+
+Текст лицензии находится в APACHE-2.0.txt.

@@ -29,21 +29,28 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
-    filter.excludeTestsMatching("*.DecemberActiveActiveTest")
+    filter.excludeTestsMatching("*.DecemberActiveActiveTest").excludeTestsMatching("*.FourReplicaTest")
 }
 
-tasks.register<Test>("activeActiveTest") {
-    group = "verification"
-    description = "Проверяет HTTP-обмен двух процессов на независимых PostgreSQL."
-    dependsOn(tasks.installDist)
-    testClassesDirs = sourceSets.test.get().output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
-    useJUnitPlatform()
-    filter.includeTestsMatching("*.DecemberActiveActiveTest")
-    val distribution = layout.buildDirectory.dir("install/replicanto-postgres")
-    val evidence = layout.buildDirectory.dir("reports/active-active")
-    systemProperty("replicanto.test.distribution", distribution.get().asFile.absolutePath)
-    systemProperty("replicanto.test.evidence", evidence.get().asFile.absolutePath)
-    outputs.dir(evidence)
-    outputs.upToDateWhen { false }
+fun registerStandTest(taskName: String, testClass: String, reportName: String, summary: String) {
+    tasks.register<Test>(taskName) {
+        group = "verification"
+        description = summary
+        dependsOn(tasks.installDist)
+        testClassesDirs = sourceSets.test.get().output.classesDirs
+        classpath = sourceSets.test.get().runtimeClasspath
+        useJUnitPlatform()
+        filter.includeTestsMatching("*.$testClass")
+        val distribution = layout.buildDirectory.dir("install/replicanto-postgres")
+        val evidence = layout.buildDirectory.dir("reports/$reportName")
+        systemProperty("replicanto.test.distribution", distribution.get().asFile.absolutePath)
+        systemProperty("replicanto.test.evidence", evidence.get().asFile.absolutePath)
+        outputs.dir(evidence)
+        outputs.upToDateWhen { false }
+    }
 }
+
+registerStandTest("activeActiveTest", "DecemberActiveActiveTest", "active-active",
+    "Проверяет HTTP-обмен двух процессов на независимых PostgreSQL.")
+registerStandTest("fourReplicaTest", "FourReplicaTest", "four-replicas",
+    "Проверяет передачу через соседей и сходимость четырёх реплик после разрыва связи.")

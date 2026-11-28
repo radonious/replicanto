@@ -22,6 +22,7 @@ internal class SnapshotExchange(
     private val client = HttpClient.newBuilder().connectTimeout(config.httpTimeout).build()
     private var automatic = config.automaticExchange
     private var linkEnabled = true
+    private val disabledPeers = mutableSetOf<URI>()
 
     fun start() {
         val millis = config.exchangeInterval.toMillis()
@@ -31,30 +32,37 @@ internal class SnapshotExchange(
     fun status(): ExchangeStatus = lock.withLock { ExchangeStatus(automatic, linkEnabled) }
 
     fun setAutomatic(enabled: Boolean): ExchangeStatus = lock.withLock {
-        if (enabled) requirePeer()
+        if (enabled) requirePeers()
         automatic = enabled
         ExchangeStatus(automatic, linkEnabled)
     }
 
-    fun setLink(enabled: Boolean): ExchangeStatus = lock.withLock {
-        linkEnabled = enabled
+    fun setLink(enabled: Boolean, peer: URI? = null): ExchangeStatus = lock.withLock {
+        if (peer == null) {
+            linkEnabled = enabled
+        } else {
+            require(peer in config.peerUrls) { "Сосед $peer не настроен." }
+            if (enabled) disabledPeers.remove(peer) else disabledPeers.add(peer)
+        }
         ExchangeStatus(automatic, linkEnabled)
     }
 
-    fun run(): Int = lock.withLock {
-        val peer = availablePeer()
-        sendAll(peer)
-    }
+    fun run(): Int = lock.withLock { sendAll(availablePeers()) }
 
-    fun replay(source: String) {
+    fun replay(source: String): Int {
         val snapshot = TeamSnapshotJson.decode(source)
-        lock.withLock { send(availablePeer(), snapshot, source) }
+        return lock.withLock {
+            deliver(availablePeers()) { peer ->
+                send(peer, snapshot, source)
+                1
+            }
+        }
     }
 
     private fun runScheduled(): Unit = lock.withLock {
-        if (!automatic || !linkEnabled) return@withLock
+        if (!automatic || !linkEnabled || disabledPeers.size == config.peerUrls.size) return@withLock
         try {
-            sendAll(availablePeer())
+            sendAll(availablePeers())
         } catch (failure: ExchangeUnavailableException) {
             System.err.println("Обмен ${config.replicaId}: ${failure.message}")
         } catch (failure: Exception) {
@@ -62,21 +70,41 @@ internal class SnapshotExchange(
         }
     }
 
-    private fun sendAll(peer: URI): Int {
+    private fun sendAll(peers: List<URI>): Int {
         val teamIds = database.transaction { it.teamIds() }
-        for (teamId in teamIds) {
-            val snapshot = database.transaction { checkNotNull(it.exportSnapshot(teamId)) }
-            send(peer, snapshot, TeamSnapshotJson.encode(snapshot))
+        return deliver(peers) { peer ->
+            for (teamId in teamIds) {
+                val snapshot = database.transaction { checkNotNull(it.exportSnapshot(teamId)) }
+                send(peer, snapshot, TeamSnapshotJson.encode(snapshot))
+            }
+            teamIds.size
         }
-        return teamIds.size
     }
 
-    private fun availablePeer(): URI {
+    private fun deliver(peers: List<URI>, sendToPeer: (URI) -> Int): Int {
+        var delivered = 0
+        var firstFailure: ExchangeUnavailableException? = null
+        for (peer in peers) {
+            try {
+                delivered += sendToPeer(peer)
+            } catch (failure: ExchangeUnavailableException) {
+                if (firstFailure == null) firstFailure = failure
+            }
+        }
+        firstFailure?.let { throw it }
+        return delivered
+    }
+
+    private fun availablePeers(): List<URI> {
         if (!linkEnabled) throw ExchangeUnavailableException("Отправка снимков выключена.")
-        return requirePeer()
+        return requirePeers().filterNot(disabledPeers::contains).also {
+            if (it.isEmpty()) throw ExchangeUnavailableException("Отправка всем соседям выключена.")
+        }
     }
 
-    private fun requirePeer(): URI = config.peerUrl ?: throw ExchangeUnavailableException("Адрес соседа не настроен.")
+    private fun requirePeers(): List<URI> = config.peerUrls.ifEmpty {
+        throw ExchangeUnavailableException("Адрес соседа не настроен.")
+    }
 
     private fun send(peer: URI, snapshot: TeamSnapshot, source: String) {
         val request = HttpRequest.newBuilder(peer.resolve("/teams/${snapshot.teamId}/snapshot"))
@@ -93,10 +121,10 @@ internal class SnapshotExchange(
                 client.send(request, HttpResponse.BodyHandlers.discarding())
             }
         } catch (failure: IOException) {
-            throw ExchangeUnavailableException("Ошибка доставки снимка ${snapshot.teamId}: ${failure.message}", failure)
+            throw ExchangeUnavailableException("Ошибка доставки снимка ${snapshot.teamId} соседу $peer: ${failure.message}", failure)
         }
         if (result.statusCode() != 200) {
-            throw ExchangeUnavailableException("Сосед вернул HTTP ${result.statusCode()} для снимка ${snapshot.teamId}.")
+            throw ExchangeUnavailableException("Сосед $peer вернул HTTP ${result.statusCode()} для снимка ${snapshot.teamId}.")
         }
     }
 

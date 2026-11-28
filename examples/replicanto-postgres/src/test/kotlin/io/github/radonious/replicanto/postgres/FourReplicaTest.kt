@@ -1,0 +1,131 @@
+package io.github.radonious.replicanto.postgres
+
+import io.github.radonious.replicanto.OrSetAddition
+import io.github.radonious.replicanto.OrSetSnapshot
+import io.github.radonious.replicanto.OrSetTag
+import java.nio.file.Path
+import java.util.UUID
+import kotlin.io.path.writeText
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class FourReplicaTest {
+    private val evidence = Path.of(System.getProperty("replicanto.test.evidence"))
+    private val a1 = OrSetTag("A", 1)
+    private val d1 = OrSetTag("D", 1)
+    private val first = OrSetSnapshot(setOf(OrSetAddition("I42", a1)), emptySet())
+    private val concurrent = first.copy(additions = first.additions + OrSetAddition("I42", d1))
+
+    @Test
+    fun forwardsAcrossTheChainAndConvergesAfterPartition() {
+        ActiveActiveStand(evidence, fourReplicas = true).use { stand ->
+            stand.start()
+            val (a, b, c, d) = stand.nodes
+            val create = UUID(0, 401)
+            val firstClose = UUID(0, 402)
+            val activate = UUID(0, 403)
+            val secondClose = UUID(0, 404)
+            val report = mutableListOf(
+                "| Шаг | Узел | Видимое множество | Добавления | Метки удаления |",
+                "| --- | --- | --- | --- | --- |",
+            )
+
+            fun checkpoint(label: String, nodes: List<ActiveActiveStand.ReplicaNode>,
+                           view: Set<String>, snapshot: OrSetSnapshot<String>) {
+                nodes.forEach { node ->
+                    val expected = TeamView(teamId, TEAM_NAME, view)
+                    val stored = node.db.state()
+                    assertEquals(expected, node.view(), "$label, ${node.id}, HTTP")
+                    assertEquals(listOf(expected), stored.teams, "$label, ${node.id}, PostgreSQL")
+                    assertEquals(TeamSnapshot(teamId, TEAM_NAME, snapshot), TeamSnapshotJson.decode(node.export()),
+                        "$label, ${node.id}, полный снимок по HTTP")
+                    assertEquals(listOf(StoredSnapshot("team", teamId, "active_incidents", snapshot)), stored.snapshots,
+                        "$label, ${node.id}, полный снимок в PostgreSQL")
+                    report += "| $label | ${node.id} | ${view.joinToString().ifEmpty { "∅" }} | " +
+                        "${snapshot.additions.map { it.tag }.formatTags()} | ${snapshot.removedTags.formatTags()} |"
+                }
+                println("$label проверено через HTTP и JDBC на ${nodes.joinToString { it.id }}.")
+            }
+
+            a.request("POST", "/teams",
+                """{"id":"$teamId","operationId":"$create","name":"$TEAM_NAME","incidentId":"I42"}""")
+            a.cycle(1)
+            c.request("GET", "/teams/$teamId", expect = 404)
+            d.request("GET", "/teams/$teamId", expect = 404)
+            b.cycle(2)
+            d.request("GET", "/teams/$teamId", expect = 404)
+            c.cycle(2)
+            checkpoint("Доставка из A в D", stand.nodes, setOf("I42"), first)
+
+            b.linkTo(c, false)
+            c.linkTo(b, false)
+            a.incident("close", firstClose)
+            d.incident("activate", activate)
+            a.cycle(1)
+            d.cycle(1)
+            b.cycle(1)
+            c.cycle(1)
+            checkpoint("Разрыв связи, часть A–B", listOf(a, b), emptySet(), first.copy(removedTags = setOf(a1)))
+            checkpoint("Разрыв связи, часть C–D", listOf(c, d), setOf("I42"), concurrent)
+
+            b.linkTo(c, true)
+            c.linkTo(b, true)
+            b.cycle(2)
+            c.cycle(2)
+            b.cycle(2)
+            val merged = concurrent.copy(removedTags = setOf(a1))
+            checkpoint("После восстановления связи", stand.nodes, setOf("I42"), merged)
+            val old = a.export()
+
+            a.incident("close", secondClose)
+            a.cycle(1)
+            b.cycle(2)
+            c.cycle(2)
+            assertEquals("1", json(a.request("POST", "/sync/replay", old))["sent"].toString())
+            b.cycle(2)
+            c.cycle(2)
+            checkpoint("После удаления и повтора старого снимка", stand.nodes, emptySet(),
+                concurrent.copy(removedTags = setOf(a1, d1)))
+            val commands = mapOf("A" to setOf(create, firstClose, secondClose), "D" to setOf(activate))
+            stand.nodes.forEach { node ->
+                assertEquals(node.id, node.db.identity())
+                assertEquals(commands[node.id].orEmpty(), node.db.state().journal.map { it.id }.toSet(),
+                    "${node.id}, журнал местных команд")
+            }
+            evidence.resolve("states.md").writeText(report.joinToString("\n", postfix = "\n"))
+        }
+    }
+
+    @Test
+    fun continuesSendingToHealthyNeighborWhenAnotherIsDown() {
+        ActiveActiveStand(evidence.resolve("unavailable-neighbor"), fourReplicas = true).use { stand ->
+            stand.start()
+            val (a, b, c, d) = stand.nodes
+            a.stop()
+            b.request("POST", "/teams",
+                """{"id":"$teamId","operationId":"${UUID(0, 405)}","name":"$TEAM_NAME","incidentId":"I42"}""")
+            b.request("POST", "/sync/run", expect = 503)
+            assertEquals(setOf("I42"), c.view().activeIncidents)
+            d.request("GET", "/teams/$teamId", expect = 404)
+            c.cycle(2)
+            assertEquals(setOf("I42"), d.view().activeIncidents)
+        }
+    }
+
+    private fun ActiveActiveStand.ReplicaNode.linkTo(peer: ActiveActiveStand.ReplicaNode, enabled: Boolean) {
+        request("POST", "/sync/link", """{"peer":"${peer.uri("")}","enabled":$enabled}""")
+    }
+
+    private fun ActiveActiveStand.ReplicaNode.cycle(expectedDeliveries: Int) {
+        assertEquals("$expectedDeliveries", json(request("POST", "/sync/run"))["sent"].toString(), id)
+    }
+
+    private fun ActiveActiveStand.ReplicaNode.incident(command: String, operationId: UUID) {
+        val response = request("POST", "/teams/$teamId/$command",
+            """{"operationId":"$operationId","incidentId":"I42"}""")
+        assertEquals("APPLIED", json(response).string("result"), id)
+    }
+
+    private fun Collection<OrSetTag>.formatTags(): String =
+        sortedBy { it.replicaId }.joinToString { "${it.replicaId}:${it.counter}" }.ifEmpty { "∅" }
+}

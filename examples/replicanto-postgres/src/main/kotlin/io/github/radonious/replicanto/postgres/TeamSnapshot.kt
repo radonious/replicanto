@@ -44,10 +44,10 @@ internal object TeamSnapshotJson {
     }
 }
 
-internal fun jsonObject(source: String, vararg fields: String): JsonObject {
+internal fun jsonObject(source: String, vararg fields: String, optionalFields: Set<String> = emptySet()): JsonObject {
     val payload = Json.parseToJsonElement(source) as? JsonObject
         ?: throw IllegalArgumentException("Ожидается объект JSON.")
-    require(payload.keys == fields.toSet()) { "Ожидаемые поля: ${fields.joinToString()}." }
+    require(payload.keys - optionalFields == fields.toSet()) { "Ожидаемые поля: ${fields.joinToString()}." }
     return payload
 }
 

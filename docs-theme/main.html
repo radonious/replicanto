@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block extrahead %}
+    <script src="{{ 'assets/theme.js'|url }}"></script>
+{% endblock %}
+
+{% block site_name %}
+    <a class="visually-hidden-focusable skip-link" href="#main">К содержанию</a>
+    <a class="navbar-brand" href="{{ nav.homepage.url|url }}">{{ config.site_name }}</a>
+{% endblock %}
+
+{% block site_nav %}
+    <ul class="nav navbar-nav section-nav" aria-label="Разделы">
+        <li><a class="nav-link active" aria-current="true" href="{{ nav.homepage.url|url }}">Руководства</a></li>
+        <li><a class="nav-link" href="{{ 'api/index.html'|url }}">Справочник API</a></li>
+    </ul>
+{% endblock %}
+
+{% block next_prev %}{% endblock %}
+
+{% block repo %}
+    <li class="nav-item"><a class="nav-link" href="{{ config.repo_url }}">GitHub</a></li>
+    <li class="nav-item">
+        <button type="button" class="nav-link theme-toggle" data-doc-theme-toggle aria-label="Тёмная тема" aria-pressed="true">
+            <i class="fa-solid fa-circle-half-stroke" aria-hidden="true"></i>
+            <span>Тема</span>
+        </button>
+    </li>
+{% endblock %}
+
+{% block content %}
+    <aside class="guide-sidebar">
+        <nav aria-label="Руководства">
+            <ul>
+            {% for item in nav %}
+                <li><a href="{{ item.url|url }}"{% if item.active %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
+            {% endfor %}
+            </ul>
+        </nav>
+    </aside>
+    <main class="guide-content" id="main">
+        {% include "content.html" %}
+    </main>
+{% endblock %}
+
+{% block footer %}{% endblock %}

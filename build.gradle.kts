@@ -30,11 +30,18 @@ tasks.test {
     useJUnitPlatform()
 }
 
+dokka {
+    pluginsConfiguration.html {
+        templatesDir.set(layout.projectDirectory.dir("dokka-templates"))
+    }
+}
+
 val guidesDirectory = layout.buildDirectory.dir("mkdocs")
 val buildGuides by tasks.registering(Exec::class) {
     commandLine("mkdocs", "build", "--strict")
     inputs.dir("docs")
-    inputs.file("mkdocs.yml")
+    inputs.dir("docs-theme")
+    inputs.files("mkdocs.yml", "docs-requirements.txt")
     outputs.dir(guidesDirectory)
 }
 

@@ -20,31 +20,18 @@ dependencies {
 
 В примере две реплики расходятся, пока обмен остановлен. A удаляет известное добавление, B независимо добавляет тот же элемент. После обмена новый тег B сохраняет элемент на обеих репликах.
 
-```kotlin
-import io.github.radonious.replicanto.OrSet
-import io.github.radonious.replicanto.OrSetSnapshotJson
+## Kotlin
 
-fun main() {
-    val a = OrSet<String>("A")
-    val b = OrSet<String>("B")
-    val json = OrSetSnapshotJson.forStrings()
+<!-- quick-start:kotlin -->
 
-    a.add("I42")
-    val first = json.encode(a.snapshot())
-    b.merge(json.decode(first))
+## Java
 
-    a.remove("I42")
-    b.add("I42")
-    a.merge(json.decode(json.encode(b.snapshot())))
-    b.merge(json.decode(json.encode(a.snapshot())))
-    check(a.read() == setOf("I42"))
-    check(b.read() == a.read())
+<!-- quick-start:java -->
 
-    a.remove("I42")
-    b.merge(json.decode(json.encode(a.snapshot())))
-    b.merge(json.decode(first))
-    check(a.read().isEmpty() && b.read().isEmpty())
-}
+В обоих примерах после первого обмена на двух репликах остаётся `I42`. После второго удаления и повторной доставки старого снимка оба множества пусты. Примеры завершаются без вывода, если все проверки выполнены.
+
+Из корня исходников Replicanto можно собрать и выполнить оба примера через тесты потребителя:
+
+```sh
+sh ./gradlew -p consumer test
 ```
-
-В Java используются те же методы и фабрика `OrSetSnapshotJson.forStrings()`. Рабочие примеры и проверки публичного API доступны в [README](https://github.com/radonious/replicanto#java) и [проекте consumer](https://github.com/radonious/replicanto/tree/main/consumer).

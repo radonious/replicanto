@@ -13,6 +13,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class JavaConsumerTest {
     @Test
+    void runsQuickStart() {
+        QuickStartJava.main(new String[0]);
+    }
+
+    @Test
     void exchangesSnapshotsUsingPublicApi() {
         OrSetSnapshotJson<String> json = OrSetSnapshotJson.forStrings();
         OrSet<String> a = new OrSet<>("A");

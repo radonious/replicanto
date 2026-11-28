@@ -1,0 +1,31 @@
+#!/bin/sh
+set -eu
+
+case "${1:-}" in
+    A)
+        http_port="${REPLICANTO_HTTP_A_PORT:-58081}"
+        db_port="${REPLICANTO_DB_A_PORT:-55433}"
+        peer_port="${REPLICANTO_HTTP_B_PORT:-58082}"
+        ;;
+    B)
+        http_port="${REPLICANTO_HTTP_B_PORT:-58082}"
+        db_port="${REPLICANTO_DB_B_PORT:-55434}"
+        peer_port="${REPLICANTO_HTTP_A_PORT:-58081}"
+        ;;
+    *)
+        printf 'Использование: sh %s A|B\n' "$0" >&2
+        exit 2
+        ;;
+esac
+
+REPLICANTO_REPLICA_ID="$1"
+REPLICANTO_HTTP_PORT="$http_port"
+REPLICANTO_JDBC_URL="jdbc:postgresql://127.0.0.1:$db_port/replicanto"
+REPLICANTO_JDBC_USER="${REPLICANTO_JDBC_USER:-replicanto}"
+REPLICANTO_JDBC_PASSWORD="${REPLICANTO_JDBC_PASSWORD:-replicanto_local}"
+REPLICANTO_PEER_URL="http://127.0.0.1:$peer_port"
+export REPLICANTO_REPLICA_ID REPLICANTO_HTTP_PORT REPLICANTO_JDBC_URL
+export REPLICANTO_JDBC_USER REPLICANTO_JDBC_PASSWORD REPLICANTO_PEER_URL
+
+project_dir="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
+exec sh "$project_dir/build/install/replicanto-postgres/bin/replicanto-postgres"

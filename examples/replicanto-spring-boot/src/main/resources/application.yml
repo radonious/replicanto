@@ -1,0 +1,23 @@
+server:
+  address: 127.0.0.1
+  port: ${REPLICANTO_HTTP_PORT:58091}
+
+spring:
+  datasource:
+    url: ${REPLICANTO_JDBC_URL:jdbc:postgresql://127.0.0.1:55433/replicanto}
+    username: ${REPLICANTO_JDBC_USER:replicanto}
+    password: ${REPLICANTO_JDBC_PASSWORD:replicanto_local}
+    hikari:
+      transaction-isolation: TRANSACTION_READ_COMMITTED
+  flyway:
+    locations: classpath:db/migration,classpath:db/project
+    default-schema: ${REPLICANTO_DB_SCHEMA:spring_boot_demo}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.default_schema: ${REPLICANTO_DB_SCHEMA:spring_boot_demo}
+
+replicanto:
+  replica-id: ${REPLICANTO_REPLICA_ID:A}

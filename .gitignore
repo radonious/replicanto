@@ -4,6 +4,9 @@
 /build/
 /consumer/.gradle/
 /consumer/build/
+/examples/*/.gradle/
+/examples/*/build/
+/docs-hooks/__pycache__/
 /.venv/
 *.class
 

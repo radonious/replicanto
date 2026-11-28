@@ -13,6 +13,8 @@ extra_css:
 plugins:
   - search:
       lang: [ru, en]
+hooks:
+  - docs-hooks/snippets.py
 markdown_extensions:
   - fenced_code
   - tables

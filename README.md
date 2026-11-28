@@ -2,6 +2,8 @@
 
 Библиотека CRDT на Kotlin, разрабатываемая в рамках магистерской диссертации.
 
+[Руководства и справочник API](https://radonious.github.io/replicanto/) · [Локальная сборка документации](docs/contributing/documentation.md)
+
 ## Инструменты сборки
 
 Для локальной сборки и GitHub Actions используются Eclipse Temurin JDK 25.0.2+10, Gradle 9.4.1 и Kotlin/JVM 2.4.10. Temurin доступен для Windows x64 и macOS на Apple Silicon и Intel. [Релиз Temurin](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.2%2B10) · [Совместимость Gradle с Java](https://docs.gradle.org/current/userguide/compatibility.html#java) · [Совместимость Kotlin с Gradle](https://kotlinlang.org/docs/gradle-configure-project.html#apply-the-plugin)

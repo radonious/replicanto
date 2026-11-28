@@ -30,7 +30,10 @@ public class OrSet<E>(private val replicaId: String) {
         additionsByTag[tag] = OrSetAddition(element, tag)
     }
 
-    /** Помечает удалёнными все известные на этой реплике добавления [element]. */
+    /**
+     * Помечает удалёнными все известные на этой реплике добавления [element].
+     * Добавление того же элемента на другой реплике сохраняется, если его метка ещё не получена.
+     */
     public fun remove(element: E): Unit {
         for ((tag, addition) in additionsByTag) {
             if (addition.element == element) {
@@ -51,7 +54,12 @@ public class OrSet<E>(private val replicaId: String) {
     /** Копирует все добавления и метки удаления на момент вызова. */
     public fun snapshot(): OrSetSnapshot<E> = OrSetSnapshot(additionsByTag.values.toSet(), removedTags.toSet())
 
-    /** Объединяет состояние реплики с полным снимком того же логического множества. */
+    /**
+     * Объединяет состояние реплики с полным снимком того же логического множества.
+     * Повторная доставка снимка сохраняет уже объединённое состояние.
+     *
+     * @throws IllegalArgumentException если снимок неполон или метка соответствует разным добавлениям.
+     */
     public fun merge(snapshot: OrSetSnapshot<E>): Unit {
         val incomingAdditions = snapshot.indexAdditionsByTag()
 

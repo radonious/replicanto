@@ -4,6 +4,7 @@
 /build/
 /consumer/.gradle/
 /consumer/build/
+/.venv/
 *.class
 
 # Local IDE files

@@ -32,7 +32,11 @@ export JAVA_HOME="$(/usr/libexec/java_home -v 25.0.2)"
 
 В GitHub Actions `actions/setup-java` выбирает Temurin по файлу `.java-version`. Wrapper выполняет `build checkKotlinAbi` и запускает тесты независимой сборки-потребителя. При изменении публичного API сравните эталон в `api/replicanto.api` с выводом `updateKotlinAbi` и проверьте клиентские примеры. [Конфигурация GitHub Actions](.github/workflows/jvm-tests.yml)
 
-### Подключение локальной сборки
+### Подключение
+
+Для отдельных проектов используйте GitHub Packages. CI обновляет SNAPSHOT после проверок в `main` и публикует фиксированные версии по тегам `v*`. [Настройка зависимости](https://radonious.github.io/replicanto/getting-started/#github-packages)
+
+### Подключение исходников
 
 Реализация CRDT находится в `src/main/kotlin`, модульные тесты — в `src/test/kotlin`. Сквозные сценарии проверяют публичный API библиотеки из отдельных проектов. Чтобы подключить Replicanto в соседнем Gradle-проекте, добавьте `includeBuild("../replicanto")` в `settings.gradle.kts` и объявите зависимость `io.github.radonious:replicanto:0.1.0-SNAPSHOT`. [Составные сборки Gradle](https://docs.gradle.org/current/userguide/composite_builds.html)
 

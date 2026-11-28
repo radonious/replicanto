@@ -1,2 +1,3 @@
-# automerge
-EDU. Masters work. CRDT library
+# Replicanto
+
+Библиотека CRDT на Kotlin/JVM для репликации данных.

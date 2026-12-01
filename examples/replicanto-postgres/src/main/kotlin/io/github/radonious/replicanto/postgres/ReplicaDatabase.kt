@@ -39,6 +39,9 @@ internal class ReplicaDatabase(private val config: ReplicaConfig) : AutoCloseabl
     fun <T> transaction(retryInsert: Boolean = false, work: (HibernateIncidentAdapter) -> T): T =
         factory.committedTransaction(retryInsert) { work(HibernateIncidentAdapter(it, config.replicaId)) }
 
+    fun <T> syncTransaction(work: (EntityManager, HibernateIncidentAdapter) -> T): T =
+        factory.committedTransaction(retryInsert = true) { work(it, HibernateIncidentAdapter(it, config.replicaId)) }
+
     private fun bindReplica() {
         DriverManager.getConnection(config.jdbcUrl, config.jdbcUser, config.jdbcPassword).use { connection ->
             connection.transactionIsolation = Connection.TRANSACTION_READ_COMMITTED

@@ -1,7 +1,174 @@
+public final class io/github/radonious/replicanto/CrdtSnapshotJson {
+	public static final field Companion Lio/github/radonious/replicanto/CrdtSnapshotJson$Companion;
+	public final fun decode (Ljava/lang/String;)Ljava/lang/Object;
+	public final fun encode (Ljava/lang/Object;)Ljava/lang/String;
+	public static final fun gCounter ()Lio/github/radonious/replicanto/CrdtSnapshotJson;
+	public static final fun gSet (Lkotlinx/serialization/KSerializer;)Lio/github/radonious/replicanto/CrdtSnapshotJson;
+	public static final fun gSetForStrings ()Lio/github/radonious/replicanto/CrdtSnapshotJson;
+	public static final fun lwwRegister (Lkotlinx/serialization/KSerializer;)Lio/github/radonious/replicanto/CrdtSnapshotJson;
+	public static final fun lwwRegisterForStrings ()Lio/github/radonious/replicanto/CrdtSnapshotJson;
+	public static final fun orSetDelta (Lkotlinx/serialization/KSerializer;)Lio/github/radonious/replicanto/CrdtSnapshotJson;
+	public static final fun orSetDeltaForStrings ()Lio/github/radonious/replicanto/CrdtSnapshotJson;
+	public static final fun pnCounter ()Lio/github/radonious/replicanto/CrdtSnapshotJson;
+	public static final fun text ()Lio/github/radonious/replicanto/CrdtSnapshotJson;
+}
+
+public final class io/github/radonious/replicanto/CrdtSnapshotJson$Companion {
+	public final fun gCounter ()Lio/github/radonious/replicanto/CrdtSnapshotJson;
+	public final fun gSet (Lkotlinx/serialization/KSerializer;)Lio/github/radonious/replicanto/CrdtSnapshotJson;
+	public final fun gSetForStrings ()Lio/github/radonious/replicanto/CrdtSnapshotJson;
+	public final fun lwwRegister (Lkotlinx/serialization/KSerializer;)Lio/github/radonious/replicanto/CrdtSnapshotJson;
+	public final fun lwwRegisterForStrings ()Lio/github/radonious/replicanto/CrdtSnapshotJson;
+	public final fun orSetDelta (Lkotlinx/serialization/KSerializer;)Lio/github/radonious/replicanto/CrdtSnapshotJson;
+	public final fun orSetDeltaForStrings ()Lio/github/radonious/replicanto/CrdtSnapshotJson;
+	public final fun pnCounter ()Lio/github/radonious/replicanto/CrdtSnapshotJson;
+	public final fun text ()Lio/github/radonious/replicanto/CrdtSnapshotJson;
+}
+
+public final class io/github/radonious/replicanto/GCounter {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun increment (J)V
+	public final fun merge (Lio/github/radonious/replicanto/GCounterSnapshot;)V
+	public final fun read ()J
+	public final fun snapshot ()Lio/github/radonious/replicanto/GCounterSnapshot;
+}
+
+public final class io/github/radonious/replicanto/GCounterSnapshot {
+	public static final field Companion Lio/github/radonious/replicanto/GCounterSnapshot$Companion;
+	public fun <init> (Ljava/util/Map;)V
+	public final fun component1 ()Ljava/util/Map;
+	public final fun copy (Ljava/util/Map;)Lio/github/radonious/replicanto/GCounterSnapshot;
+	public static synthetic fun copy$default (Lio/github/radonious/replicanto/GCounterSnapshot;Ljava/util/Map;ILjava/lang/Object;)Lio/github/radonious/replicanto/GCounterSnapshot;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getComponents ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class io/github/radonious/replicanto/GCounterSnapshot$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lio/github/radonious/replicanto/GCounterSnapshot$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lio/github/radonious/replicanto/GCounterSnapshot;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lio/github/radonious/replicanto/GCounterSnapshot;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class io/github/radonious/replicanto/GCounterSnapshot$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class io/github/radonious/replicanto/GSet {
+	public fun <init> ()V
+	public final fun add (Ljava/lang/Object;)V
+	public final fun merge (Lio/github/radonious/replicanto/GSetSnapshot;)V
+	public final fun read ()Ljava/util/Set;
+	public final fun snapshot ()Lio/github/radonious/replicanto/GSetSnapshot;
+}
+
+public final class io/github/radonious/replicanto/GSetSnapshot {
+	public static final field Companion Lio/github/radonious/replicanto/GSetSnapshot$Companion;
+	public fun <init> (Ljava/util/Set;)V
+	public final fun component1 ()Ljava/util/Set;
+	public final fun copy (Ljava/util/Set;)Lio/github/radonious/replicanto/GSetSnapshot;
+	public static synthetic fun copy$default (Lio/github/radonious/replicanto/GSetSnapshot;Ljava/util/Set;ILjava/lang/Object;)Lio/github/radonious/replicanto/GSetSnapshot;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getElements ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class io/github/radonious/replicanto/GSetSnapshot$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public fun <init> (Lkotlinx/serialization/KSerializer;)V
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lio/github/radonious/replicanto/GSetSnapshot;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lio/github/radonious/replicanto/GSetSnapshot;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class io/github/radonious/replicanto/GSetSnapshot$Companion {
+	public final fun serializer (Lkotlinx/serialization/KSerializer;)Lkotlinx/serialization/KSerializer;
+}
+
+public final class io/github/radonious/replicanto/LwwEntry {
+	public static final field Companion Lio/github/radonious/replicanto/LwwEntry$Companion;
+	public fun <init> (JLjava/lang/String;Ljava/lang/Object;)V
+	public final fun component1 ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/Object;
+	public final fun copy (JLjava/lang/String;Ljava/lang/Object;)Lio/github/radonious/replicanto/LwwEntry;
+	public static synthetic fun copy$default (Lio/github/radonious/replicanto/LwwEntry;JLjava/lang/String;Ljava/lang/Object;ILjava/lang/Object;)Lio/github/radonious/replicanto/LwwEntry;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClock ()J
+	public final fun getReplicaId ()Ljava/lang/String;
+	public final fun getValue ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class io/github/radonious/replicanto/LwwEntry$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public fun <init> (Lkotlinx/serialization/KSerializer;)V
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lio/github/radonious/replicanto/LwwEntry;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lio/github/radonious/replicanto/LwwEntry;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class io/github/radonious/replicanto/LwwEntry$Companion {
+	public final fun serializer (Lkotlinx/serialization/KSerializer;)Lkotlinx/serialization/KSerializer;
+}
+
+public final class io/github/radonious/replicanto/LwwRegister {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun merge (Lio/github/radonious/replicanto/LwwRegisterSnapshot;)V
+	public final fun read ()Ljava/lang/Object;
+	public final fun snapshot ()Lio/github/radonious/replicanto/LwwRegisterSnapshot;
+	public final fun write (Ljava/lang/Object;)V
+}
+
+public final class io/github/radonious/replicanto/LwwRegisterSnapshot {
+	public static final field Companion Lio/github/radonious/replicanto/LwwRegisterSnapshot$Companion;
+	public fun <init> ()V
+	public fun <init> (Lio/github/radonious/replicanto/LwwEntry;)V
+	public synthetic fun <init> (Lio/github/radonious/replicanto/LwwEntry;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lio/github/radonious/replicanto/LwwEntry;
+	public final fun copy (Lio/github/radonious/replicanto/LwwEntry;)Lio/github/radonious/replicanto/LwwRegisterSnapshot;
+	public static synthetic fun copy$default (Lio/github/radonious/replicanto/LwwRegisterSnapshot;Lio/github/radonious/replicanto/LwwEntry;ILjava/lang/Object;)Lio/github/radonious/replicanto/LwwRegisterSnapshot;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEntry ()Lio/github/radonious/replicanto/LwwEntry;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class io/github/radonious/replicanto/LwwRegisterSnapshot$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public fun <init> (Lkotlinx/serialization/KSerializer;)V
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lio/github/radonious/replicanto/LwwRegisterSnapshot;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lio/github/radonious/replicanto/LwwRegisterSnapshot;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class io/github/radonious/replicanto/LwwRegisterSnapshot$Companion {
+	public final fun serializer (Lkotlinx/serialization/KSerializer;)Lkotlinx/serialization/KSerializer;
+}
+
 public final class io/github/radonious/replicanto/OrSet {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun add (Ljava/lang/Object;)V
+	public final fun deltaSince (Lio/github/radonious/replicanto/OrSetSnapshot;)Lio/github/radonious/replicanto/OrSetDelta;
 	public final fun merge (Lio/github/radonious/replicanto/OrSetSnapshot;)V
+	public final fun mergeDelta (Lio/github/radonious/replicanto/OrSetDelta;)Z
 	public final fun read ()Ljava/util/Set;
 	public final fun remove (Ljava/lang/Object;)V
 	public final fun snapshot ()Lio/github/radonious/replicanto/OrSetSnapshot;
@@ -33,6 +200,35 @@ public final synthetic class io/github/radonious/replicanto/OrSetAddition$$seria
 }
 
 public final class io/github/radonious/replicanto/OrSetAddition$Companion {
+	public final fun serializer (Lkotlinx/serialization/KSerializer;)Lkotlinx/serialization/KSerializer;
+}
+
+public final class io/github/radonious/replicanto/OrSetDelta {
+	public static final field Companion Lio/github/radonious/replicanto/OrSetDelta$Companion;
+	public fun <init> (Ljava/util/Set;Ljava/util/Set;)V
+	public final fun component1 ()Ljava/util/Set;
+	public final fun component2 ()Ljava/util/Set;
+	public final fun copy (Ljava/util/Set;Ljava/util/Set;)Lio/github/radonious/replicanto/OrSetDelta;
+	public static synthetic fun copy$default (Lio/github/radonious/replicanto/OrSetDelta;Ljava/util/Set;Ljava/util/Set;ILjava/lang/Object;)Lio/github/radonious/replicanto/OrSetDelta;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAdditions ()Ljava/util/Set;
+	public final fun getRemovedTags ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class io/github/radonious/replicanto/OrSetDelta$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public fun <init> (Lkotlinx/serialization/KSerializer;)V
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lio/github/radonious/replicanto/OrSetDelta;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lio/github/radonious/replicanto/OrSetDelta;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class io/github/radonious/replicanto/OrSetDelta$Companion {
 	public final fun serializer (Lkotlinx/serialization/KSerializer;)Lkotlinx/serialization/KSerializer;
 }
 
@@ -87,6 +283,142 @@ public final synthetic class io/github/radonious/replicanto/OrSetTag$$serializer
 }
 
 public final class io/github/radonious/replicanto/OrSetTag$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class io/github/radonious/replicanto/PnCounter {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun decrement (J)V
+	public final fun increment (J)V
+	public final fun merge (Lio/github/radonious/replicanto/PnCounterSnapshot;)V
+	public final fun read ()J
+	public final fun snapshot ()Lio/github/radonious/replicanto/PnCounterSnapshot;
+}
+
+public final class io/github/radonious/replicanto/PnCounterSnapshot {
+	public static final field Companion Lio/github/radonious/replicanto/PnCounterSnapshot$Companion;
+	public fun <init> (Lio/github/radonious/replicanto/GCounterSnapshot;Lio/github/radonious/replicanto/GCounterSnapshot;)V
+	public final fun component1 ()Lio/github/radonious/replicanto/GCounterSnapshot;
+	public final fun component2 ()Lio/github/radonious/replicanto/GCounterSnapshot;
+	public final fun copy (Lio/github/radonious/replicanto/GCounterSnapshot;Lio/github/radonious/replicanto/GCounterSnapshot;)Lio/github/radonious/replicanto/PnCounterSnapshot;
+	public static synthetic fun copy$default (Lio/github/radonious/replicanto/PnCounterSnapshot;Lio/github/radonious/replicanto/GCounterSnapshot;Lio/github/radonious/replicanto/GCounterSnapshot;ILjava/lang/Object;)Lio/github/radonious/replicanto/PnCounterSnapshot;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getNegative ()Lio/github/radonious/replicanto/GCounterSnapshot;
+	public final fun getPositive ()Lio/github/radonious/replicanto/GCounterSnapshot;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class io/github/radonious/replicanto/PnCounterSnapshot$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lio/github/radonious/replicanto/PnCounterSnapshot$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lio/github/radonious/replicanto/PnCounterSnapshot;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lio/github/radonious/replicanto/PnCounterSnapshot;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class io/github/radonious/replicanto/PnCounterSnapshot$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class io/github/radonious/replicanto/ReplicatedText {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun insert (ILjava/lang/String;)V
+	public final fun merge (Lio/github/radonious/replicanto/ReplicatedTextSnapshot;)V
+	public final fun read ()Ljava/lang/String;
+	public final fun remove (II)V
+	public final fun snapshot ()Lio/github/radonious/replicanto/ReplicatedTextSnapshot;
+}
+
+public final class io/github/radonious/replicanto/ReplicatedTextSnapshot {
+	public static final field Companion Lio/github/radonious/replicanto/ReplicatedTextSnapshot$Companion;
+	public fun <init> (Ljava/util/Set;Ljava/util/Set;)V
+	public final fun component1 ()Ljava/util/Set;
+	public final fun component2 ()Ljava/util/Set;
+	public final fun copy (Ljava/util/Set;Ljava/util/Set;)Lio/github/radonious/replicanto/ReplicatedTextSnapshot;
+	public static synthetic fun copy$default (Lio/github/radonious/replicanto/ReplicatedTextSnapshot;Ljava/util/Set;Ljava/util/Set;ILjava/lang/Object;)Lio/github/radonious/replicanto/ReplicatedTextSnapshot;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEntries ()Ljava/util/Set;
+	public final fun getRemoved ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class io/github/radonious/replicanto/ReplicatedTextSnapshot$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lio/github/radonious/replicanto/ReplicatedTextSnapshot$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lio/github/radonious/replicanto/ReplicatedTextSnapshot;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lio/github/radonious/replicanto/ReplicatedTextSnapshot;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class io/github/radonious/replicanto/ReplicatedTextSnapshot$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class io/github/radonious/replicanto/TextEntry {
+	public static final field Companion Lio/github/radonious/replicanto/TextEntry$Companion;
+	public fun <init> (Lio/github/radonious/replicanto/TextId;Lio/github/radonious/replicanto/TextId;Ljava/lang/String;)V
+	public final fun component1 ()Lio/github/radonious/replicanto/TextId;
+	public final fun component2 ()Lio/github/radonious/replicanto/TextId;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Lio/github/radonious/replicanto/TextId;Lio/github/radonious/replicanto/TextId;Ljava/lang/String;)Lio/github/radonious/replicanto/TextEntry;
+	public static synthetic fun copy$default (Lio/github/radonious/replicanto/TextEntry;Lio/github/radonious/replicanto/TextId;Lio/github/radonious/replicanto/TextId;Ljava/lang/String;ILjava/lang/Object;)Lio/github/radonious/replicanto/TextEntry;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Lio/github/radonious/replicanto/TextId;
+	public final fun getPrevious ()Lio/github/radonious/replicanto/TextId;
+	public final fun getSymbol ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class io/github/radonious/replicanto/TextEntry$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lio/github/radonious/replicanto/TextEntry$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lio/github/radonious/replicanto/TextEntry;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lio/github/radonious/replicanto/TextEntry;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class io/github/radonious/replicanto/TextEntry$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class io/github/radonious/replicanto/TextId {
+	public static final field Companion Lio/github/radonious/replicanto/TextId$Companion;
+	public fun <init> (JLjava/lang/String;)V
+	public final fun component1 ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (JLjava/lang/String;)Lio/github/radonious/replicanto/TextId;
+	public static synthetic fun copy$default (Lio/github/radonious/replicanto/TextId;JLjava/lang/String;ILjava/lang/Object;)Lio/github/radonious/replicanto/TextId;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClock ()J
+	public final fun getReplicaId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class io/github/radonious/replicanto/TextId$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lio/github/radonious/replicanto/TextId$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lio/github/radonious/replicanto/TextId;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lio/github/radonious/replicanto/TextId;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class io/github/radonious/replicanto/TextId$Companion {
 	public final fun serializer ()Lkotlinx/serialization/KSerializer;
 }
 

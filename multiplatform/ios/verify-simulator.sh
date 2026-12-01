@@ -9,7 +9,7 @@ simulator=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
 runtimes = json.load(sys.stdin)["devices"]
 for runtime in sorted(runtimes, reverse=True):
-    iphones = [device["udid"] for device in runtimes[runtime] if "-iOS-" in runtime and device["name"].startswith("iPhone")]
+    iphones = [device["udid"] for device in runtimes[runtime] if ".iOS-" in runtime and device["name"].startswith("iPhone")]
     if iphones:
         print(iphones[0])
         break
@@ -24,7 +24,6 @@ cleanup() {
     rm -rf "$work"
 }
 trap cleanup EXIT
-xcrun simctl boot "$simulator"
 xcrun simctl bootstatus "$simulator" -b
 app=io.github.radonious.replicanto.note
 xcrun simctl install "$simulator" multiplatform/build/ios/ReplicantoNote.app

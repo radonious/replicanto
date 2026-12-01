@@ -26,11 +26,12 @@ class ProjectService {
     ProjectService(EntityManager entityManager, ObjectMapper json, @Value("${replicanto.replica-id}") String replicaId) {
         this.entityManager = entityManager;
         this.json = json;
-        var mapping = new JpaReplicatedEntity<>(
-                "project", Project.class, Project::id, project -> creation(project.name()),
-                (id, data) -> new Project(id, creationName(data)), "project", "project_pkey"
+        var metamodel = entityManager.getMetamodel();
+        var mapping = JpaReplicatedEntity.fromAnnotations(
+                metamodel, Project.class, project -> creation(project.name()),
+                (id, data) -> new Project(id, creationName(data))
         );
-        labels = JpaOrSetField.forStrings(mapping, "labels", Project::labels, Project::replaceLabels);
+        labels = JpaOrSetField.fromAnnotatedStrings(metamodel, mapping, "labels", Project::labels, Project::replaceLabels);
         adapter = new HibernateOrSetAdapter(entityManager, replicaId,
                 new JpaOrSetRegistry(entityManager.getMetamodel(), labels));
     }

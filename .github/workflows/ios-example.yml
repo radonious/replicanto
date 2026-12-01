@@ -1,0 +1,32 @@
+name: iOS note example
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/ios-example.yml'
+      - 'multiplatform/**'
+      - 'src/main/kotlin/**'
+      - 'gradle/wrapper/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version-file: .java-version
+      - name: Build the iPhone app
+        env:
+          REPLICANTO_VERIFY_NOTE: '1'
+        run: sh multiplatform/ios/build-simulator.sh
+      - name: Verify iPhone and Desktop exchange through PostgreSQL
+        run: sh multiplatform/ios/verify-simulator.sh

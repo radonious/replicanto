@@ -2,6 +2,8 @@ package io.github.radonious.replicanto.postgres
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import io.github.radonious.replicanto.CrdtSnapshotJson
+import io.github.radonious.replicanto.OrSet
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -30,6 +32,7 @@ internal data class ReplicaConfig(
     val exchangeInterval: Duration,
     val automaticExchange: Boolean,
     val httpTimeout: Duration,
+    val deltaExchange: Boolean,
 ) {
     companion object {
         fun fromEnv(env: Map<String, String>): ReplicaConfig {
@@ -47,6 +50,8 @@ internal data class ReplicaConfig(
             require(peers.distinct().size == peers.size) { "Адреса соседей должны различаться." }
             val interval = (env["REPLICANTO_SYNC_INTERVAL_MS"] ?: "500").toLong()
             val automatic = env["REPLICANTO_SYNC_AUTO"]?.toBooleanStrict() ?: false
+            val mode = env["REPLICANTO_SYNC_MODE"] ?: "full"
+            require(mode == "full" || mode == "delta") { "Режим обмена должен быть full или delta." }
             val timeout = (env["REPLICANTO_HTTP_TIMEOUT_MS"] ?: "2000").toLong()
             require(port in 0..65535)
             require(schema.matches(Regex("[a-z_][a-z0-9_]{0,62}"))) { "Некорректное имя схемы." }
@@ -56,7 +61,7 @@ internal data class ReplicaConfig(
                 id, env["REPLICANTO_HTTP_HOST"] ?: "127.0.0.1", port,
                 required("REPLICANTO_JDBC_URL"), required("REPLICANTO_JDBC_USER"),
                 env["REPLICANTO_JDBC_PASSWORD"] ?: "", schema, peers,
-                Duration.ofMillis(interval), automatic, Duration.ofMillis(timeout),
+                Duration.ofMillis(interval), automatic, Duration.ofMillis(timeout), mode == "delta",
             )
         }
     }
@@ -104,7 +109,7 @@ internal fun main() {
     }
 }
 
-private data class Response(val status: Int, val body: String)
+private data class Response(val status: Int, val body: String, val revision: Long? = null)
 
 private class ReplicaHttpApi(
     private val config: ReplicaConfig,
@@ -134,6 +139,7 @@ private class ReplicaHttpApi(
         }
         val body = response.body.toByteArray(Charsets.UTF_8)
         try {
+            response.revision?.let { exchange.responseHeaders.set(SYNC_REVISION_HEADER, it.toString()) }
             exchange.responseHeaders.set("Content-Type", "application/json; charset=utf-8")
             exchange.sendResponseHeaders(response.status, body.size.toLong())
             exchange.responseBody.write(body)
@@ -184,9 +190,20 @@ private class ReplicaHttpApi(
                 }
                 val snapshot = TeamSnapshotJson.decode(exchange.source())
                 require(snapshot.teamId == id) { "UUID в пути и снимке должны совпадать." }
-                database.transaction(retryInsert = true) { it.importSnapshot(snapshot) }
-                ok("""{"result":"MERGED"}""")
+                val revision = exchange.syncRevision()
+                if (revision == null) {
+                    database.transaction(retryInsert = true) { it.importSnapshot(snapshot) }
+                } else {
+                    val sender = exchange.syncSender()
+                    database.syncTransaction { manager, adapter ->
+                        adapter.importSnapshot(snapshot)
+                        manager.flush()
+                        manager.recordReceivedRevision(config.schema, sender, id, revision)
+                    }
+                }
+                Response(200, """{"result":"MERGED"}""", revision)
             }
+            "PUT" to "delta" -> receiveDelta(exchange, id)
             "POST" to "activate", "POST" to "close" -> {
                 val payload = jsonObject(exchange.source(), "operationId", "incidentId")
                 val operationId = parseUuid(payload.string("operationId"))
@@ -199,9 +216,49 @@ private class ReplicaHttpApi(
         }
     }
 
+    private fun receiveDelta(exchange: HttpExchange, id: UUID): Response {
+        val sender = exchange.syncSender()
+        val revision = requireNotNull(exchange.syncRevision()) { "Требуется ревизия дельты." }
+        val base = exchange.requestHeaders.getFirst(SYNC_BASE_HEADER)?.toLongOrNull()
+        require(base != null && base in 1..revision) { "Некорректная базовая ревизия." }
+        val delta = DELTA_CODEC.decode(exchange.source())
+        val applied = database.syncTransaction { manager, adapter ->
+            val received = manager.receivedRevision(config.schema, sender, id) ?: 0L
+            val stored = adapter.exportSnapshot(id)
+            if (received < base || stored == null) return@syncTransaction false
+            if (received >= revision) return@syncTransaction true
+            val joined = OrSet<String>(config.replicaId)
+            joined.merge(stored.activeIncidents)
+            if (!joined.mergeDelta(delta)) return@syncTransaction false
+            adapter.importSnapshot(stored.copy(activeIncidents = joined.snapshot()))
+            manager.flush()
+            manager.recordReceivedRevision(config.schema, sender, id, revision)
+            true
+        }
+        return if (applied) Response(200, """{"result":"MERGED"}""", revision)
+        else problem(412, "Требуется полный снимок.")
+    }
+
+    private fun HttpExchange.syncRevision(): Long? = requestHeaders.getFirst(SYNC_REVISION_HEADER)?.let {
+        requireNotNull(it.toLongOrNull()?.takeIf { value -> value > 0 }) { "Некорректная ревизия." }
+    }
+
+    private fun HttpExchange.syncSender(): String {
+        val sender = requestHeaders.getFirst(REPLICA_ID_HEADER)
+        require(!sender.isNullOrBlank() && sender != config.replicaId.headerValue()) { "Требуется ID другой реплики." }
+        return sender
+    }
+
     private fun sync(exchange: HttpExchange, path: List<String>): Response =
         when (exchange.requestMethod to path.drop(1)) {
             "GET" to emptyList<String>() -> status(sync.status())
+            "GET" to listOf("metrics") -> ok(buildJsonObject {
+                val metrics = sync.metrics()
+                put("sentBytes", metrics.sentBytes)
+                put("receivedBytes", metrics.receivedBytes)
+                put("fullRequests", metrics.fullRequests)
+                put("deltaRequests", metrics.deltaRequests)
+            }.toString())
             "POST" to listOf("pause") -> status(sync.setAutomatic(false))
             "POST" to listOf("resume") -> status(sync.setAutomatic(true))
             "POST" to listOf("run") -> ok(buildJsonObject { put("sent", sync.run()) }.toString())
@@ -238,6 +295,7 @@ private class ReplicaHttpApi(
         Response(status, buildJsonObject { put("error", message ?: "Ошибка.") }.toString())
 
     private companion object {
+        val DELTA_CODEC = CrdtSnapshotJson.orSetDeltaForStrings()
         const val MAX_REQUEST_BYTES: Int = 4 * 1024 * 1024
     }
 }

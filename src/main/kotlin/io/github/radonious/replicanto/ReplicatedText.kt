@@ -1,0 +1,111 @@
+package io.github.radonious.replicanto
+
+import kotlinx.serialization.Serializable
+
+/**
+ * Реплицируемая последовательность текста с полным обменом.
+ * Индексы отсчитываются в кодовых точках Unicode. Каждый писатель использует
+ * свой ID и восстанавливает последний снимок перед продолжением записи под прежним ID.
+ * Удалённые узлы хранятся как опорные позиции для поздних вставок.
+ */
+public class ReplicatedText(private val replicaId: String) {
+    private val entries = mutableMapOf<TextId, TextEntry>()
+    private val removed = mutableSetOf<TextId>()
+    private var clock = 0L
+
+    init {
+        require(replicaId.isNotBlank()) { "Replica ID must not be blank." }
+    }
+
+    /** Вставляет текст перед кодовой точкой с индексом [index] или в конец. */
+    public fun insert(index: Int, text: String): Unit {
+        val visible = visibleEntries()
+        require(index in 0..visible.size) { "Insert index is out of bounds." }
+        val symbols = text.splitCodePoints()
+        check(symbols.size.toLong() <= Long.MAX_VALUE - clock) { "Text clock is exhausted." }
+        var previous = visible.getOrNull(index - 1)?.id
+        for (symbol in symbols) {
+            val id = TextId(++clock, replicaId)
+            entries[id] = TextEntry(id, previous, symbol)
+            previous = id
+        }
+    }
+
+    /** Удаляет видимые кодовые точки в диапазоне от [from] до [until], не включая конец. */
+    public fun remove(from: Int, until: Int): Unit {
+        val visible = visibleEntries()
+        require(from in 0..until && until <= visible.size) { "Remove range is out of bounds." }
+        for (entry in visible.subList(from, until)) removed.add(entry.id)
+    }
+
+    /** Собирает видимый текст. */
+    public fun read(): String = visibleEntries().joinToString("") { it.symbol }
+
+    /** Копирует вставки, опорные связи и метки удаления. */
+    public fun snapshot(): ReplicatedTextSnapshot = ReplicatedTextSnapshot(entries.values.toSet(), removed.toSet())
+
+    /** Сливает полный снимок, сохраняя наблюдавшиеся вставки и удаления. */
+    public fun merge(snapshot: ReplicatedTextSnapshot): Unit {
+        val incoming = snapshot.entries.associateBy { it.id }
+        val removals = snapshot.removed.toSet()
+        require(incoming.size == snapshot.entries.size) { "Text snapshot contains duplicate IDs." }
+        require(removals.all(incoming::containsKey)) { "Text snapshot is missing a removed entry." }
+        for ((id, entry) in incoming) {
+            require(entry.previous == null || entry.previous in incoming) { "Text snapshot is missing an anchor." }
+            require(entries[id]?.let { it == entry } != false) { "Conflicting text entries for the same ID." }
+        }
+        entries.putAll(incoming)
+        removed.addAll(removals)
+        clock = maxOf(clock, incoming.keys.maxOfOrNull { it.clock } ?: 0L)
+    }
+
+    private fun visibleEntries(): List<TextEntry> {
+        val children = entries.values.groupBy { it.previous }
+        val descending = compareByDescending<TextEntry> { it.id.clock }.thenByDescending { it.id.replicaId }
+        val pending = ArrayDeque<TextEntry>()
+        children[null].orEmpty().sortedWith(descending).asReversed().forEach(pending::addLast)
+        return buildList {
+            while (pending.isNotEmpty()) {
+                val entry = pending.removeLast()
+                if (entry.id !in removed) add(entry)
+                children[entry.id].orEmpty().sortedWith(descending).asReversed().forEach(pending::addLast)
+            }
+        }
+    }
+}
+
+/** Полный снимок текста с вставленными кодовыми точками и метками удаления. */
+@Serializable
+public data class ReplicatedTextSnapshot(public val entries: Set<TextEntry>, public val removed: Set<TextId>)
+
+/** Идентификатор вставленной кодовой точки из логического номера и ID реплики. */
+@Serializable
+public data class TextId(public val clock: Long, public val replicaId: String) {
+    init {
+        require(clock > 0 && replicaId.isNotBlank()) { "Text IDs require a positive clock and replica ID." }
+    }
+}
+
+/** Кодовая точка с идентификатором и ссылкой на предыдущую позицию. */
+@Serializable
+public data class TextEntry(public val id: TextId, public val previous: TextId?, public val symbol: String) {
+    init {
+        require(previous == null || previous.clock < id.clock) { "A text anchor must have an earlier clock." }
+        require(symbol.splitCodePoints().size == 1) { "A text entry must contain one Unicode code point." }
+    }
+}
+
+private fun String.splitCodePoints(): List<String> = buildList {
+    var offset = 0
+    while (offset < length) {
+        val start = offset++
+        val char = this@splitCodePoints[start]
+        if (char.isHighSurrogate()) {
+            require(offset < length && this@splitCodePoints[offset].isLowSurrogate()) { "Unpaired high surrogate." }
+            offset++
+        } else {
+            require(!char.isLowSurrogate()) { "Unpaired low surrogate." }
+        }
+        add(this@splitCodePoints.substring(start, offset))
+    }
+}

@@ -8,6 +8,9 @@ import java.util.UUID
 import kotlin.io.path.writeText
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.jsonPrimitive
 
 class FourReplicaTest {
     private val evidence = Path.of(System.getProperty("replicanto.test.evidence"))
@@ -95,6 +98,84 @@ class FourReplicaTest {
             evidence.resolve("states.md").writeText(report.joinToString("\n", postfix = "\n"))
         }
     }
+
+    @Test
+    fun fullAndDeltaRecoverAfterRestartAndReportPilotMetrics() {
+        val columns = listOf("Режим", "Байты запросов", "Байты ответов", "Время сходимости, мс")
+        val results = listOf(
+            "| ${columns.joinToString(" | ")} |",
+            "| --- | --- | --- | --- |",
+            restartScenario(false),
+            restartScenario(true),
+        )
+        evidence.resolve("pilot.md").writeText(results.joinToString("\n", postfix = "\n"))
+    }
+
+    private fun restartScenario(delta: Boolean): String {
+        val mode = if (delta) "delta" else "full"
+        ActiveActiveStand(evidence.resolve(mode), fourReplicas = true, deltaExchange = delta).use { stand ->
+            stand.start()
+            val (a, b, c, d) = stand.nodes
+            a.request("POST", "/teams",
+                """{"id":"$teamId","operationId":"${UUID(0, 501)}","name":"$TEAM_NAME","incidentId":"I42"}""")
+            a.cycle(1)
+            b.cycle(2)
+            c.cycle(2)
+            d.cycle(1)
+
+            b.linkTo(c, false)
+            c.linkTo(b, false)
+            a.incident("close", UUID(0, 502))
+            d.incident("activate", UUID(0, 503))
+            a.stop()
+            a.start()
+            d.stop()
+            d.start()
+            a.cycle(1)
+            d.cycle(1)
+            assertEquals(emptySet(), b.view().activeIncidents)
+            assertEquals(setOf("I42"), c.view().activeIncidents)
+            if (delta) b.db.forgetReceipts()
+            val before = stand.nodes.map { it.metrics() }
+            val start = System.nanoTime()
+            b.linkTo(c, true)
+            c.linkTo(b, true)
+            b.cycle(2)
+            c.cycle(2)
+            b.cycle(2)
+            val expected = concurrent.copy(removedTags = setOf(a1))
+            for (node in stand.nodes) {
+                assertEquals(expected, node.db.state().snapshots.single().state, node.id)
+                assertEquals(expected, TeamSnapshotJson.decode(node.export()).activeIncidents, node.id)
+            }
+            val elapsed = (System.nanoTime() - start) / 1_000_000L
+            val after = stand.nodes.map { it.metrics() }
+            if (delta) {
+                assertTrue(after[2].value("deltaRequests") > before[2].value("deltaRequests"))
+                assertTrue(after[2].value("fullRequests") > before[2].value("fullRequests"),
+                    "Узел C должен повторить полный снимок после потери подтверждения в B.")
+            }
+            val sent = after.sumOf { it.value("sentBytes") } - before.sumOf { it.value("sentBytes") }
+            val received = after.sumOf { it.value("receivedBytes") } - before.sumOf { it.value("receivedBytes") }
+            val beforeClose = a.export()
+            a.incident("close", UUID(0, 504))
+            a.cycle(1)
+            b.cycle(2)
+            c.cycle(2)
+            assertEquals("1", json(a.request("POST", "/sync/replay", beforeClose))["sent"].toString())
+            b.cycle(2)
+            c.cycle(2)
+            val removed = concurrent.copy(removedTags = setOf(a1, d1))
+            for (node in stand.nodes) {
+                assertEquals(removed, node.db.state().snapshots.single().state, node.id)
+                assertEquals(emptySet(), node.view().activeIncidents, node.id)
+            }
+            return "| $mode | $sent | $received | $elapsed |"
+        }
+    }
+
+    private fun ActiveActiveStand.ReplicaNode.metrics() = json(request("GET", "/sync/metrics"))
+    private fun kotlinx.serialization.json.JsonObject.value(key: String) = getValue(key).jsonPrimitive.long
 
     @Test
     fun continuesSendingToHealthyNeighborWhenAnotherIsDown() {

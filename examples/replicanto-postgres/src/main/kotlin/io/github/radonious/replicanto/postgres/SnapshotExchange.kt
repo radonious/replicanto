@@ -1,5 +1,7 @@
 package io.github.radonious.replicanto.postgres
 
+import io.github.radonious.replicanto.CrdtSnapshotJson
+import io.github.radonious.replicanto.OrSet
 import java.io.IOException
 import java.net.URI
 import java.net.URLEncoder
@@ -17,16 +19,26 @@ internal class SnapshotExchange(
     private val config: ReplicaConfig,
     private val database: ReplicaDatabase,
 ) : AutoCloseable {
+    private val progress = TeamSyncProgress(config)
+    private val deltaCodec = CrdtSnapshotJson.orSetDeltaForStrings()
     private val lock = ReentrantLock(true)
     private val timer = Executors.newSingleThreadScheduledExecutor()
     private val client = HttpClient.newBuilder().connectTimeout(config.httpTimeout).build()
     private var automatic = config.automaticExchange
     private var linkEnabled = true
+    private var sentBytes = 0L
+    private var receivedBytes = 0L
+    private var fullRequests = 0L
+    private var deltaRequests = 0L
     private val disabledPeers = mutableSetOf<URI>()
 
     fun start() {
         val millis = config.exchangeInterval.toMillis()
         timer.scheduleWithFixedDelay(::runScheduled, millis, millis, TimeUnit.MILLISECONDS)
+    }
+
+    fun metrics(): ExchangeMetrics = lock.withLock {
+        ExchangeMetrics(sentBytes, receivedBytes, fullRequests, deltaRequests)
     }
 
     fun status(): ExchangeStatus = lock.withLock { ExchangeStatus(automatic, linkEnabled) }
@@ -74,8 +86,12 @@ internal class SnapshotExchange(
         val teamIds = database.transaction { it.teamIds() }
         return deliver(peers) { peer ->
             for (teamId in teamIds) {
-                val snapshot = database.transaction { checkNotNull(it.exportSnapshot(teamId)) }
-                send(peer, snapshot, TeamSnapshotJson.encode(snapshot))
+                if (config.deltaExchange) {
+                    sendVersioned(peer, checkNotNull(progress.current(teamId)))
+                } else {
+                    val snapshot = database.transaction { checkNotNull(it.exportSnapshot(teamId)) }
+                    send(peer, snapshot, TeamSnapshotJson.encode(snapshot))
+                }
             }
             teamIds.size
         }
@@ -106,23 +122,76 @@ internal class SnapshotExchange(
         throw ExchangeUnavailableException("Адрес соседа не настроен.")
     }
 
+    private fun sendVersioned(peer: URI, current: VersionedTeam) {
+        val snapshot = current.snapshot
+        val baseline = progress.acknowledged(peer, snapshot.teamId)
+        if (baseline != null && baseline.revision <= current.revision) {
+            val state = OrSet<String>(config.replicaId)
+            state.merge(snapshot.activeIncidents)
+            val delta = try {
+                state.deltaSince(baseline.state)
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+            if (delta != null) {
+                val response = sendRequest(peer, snapshot, deltaCodec.encode(delta), current.revision, baseline.revision)
+                when (response.statusCode()) {
+                    200 -> {
+                        acknowledge(peer, current, response)
+                        return
+                    }
+                    404, 412 -> Unit
+                    else -> requireDelivered(peer, snapshot, response)
+                }
+            }
+        }
+        val response = sendRequest(peer, snapshot, TeamSnapshotJson.encode(snapshot), current.revision)
+        requireDelivered(peer, snapshot, response)
+        acknowledge(peer, current, response)
+    }
+
+    private fun acknowledge(peer: URI, current: VersionedTeam, response: HttpResponse<ByteArray>) {
+        if (response.headers().firstValue(SYNC_REVISION_HEADER).orElse(null) == current.revision.toString()) {
+            progress.acknowledge(peer, current)
+        }
+    }
+
     private fun send(peer: URI, snapshot: TeamSnapshot, source: String) {
-        val request = HttpRequest.newBuilder(peer.resolve("/teams/${snapshot.teamId}/snapshot"))
+        requireDelivered(peer, snapshot, sendRequest(peer, snapshot, source))
+    }
+
+    private fun sendRequest(
+        peer: URI, snapshot: TeamSnapshot, source: String, revision: Long? = null, base: Long? = null,
+    ): HttpResponse<ByteArray> {
+        val route = if (base == null) "snapshot" else "delta"
+        val builder = HttpRequest.newBuilder(peer.resolve("/teams/${snapshot.teamId}/$route"))
             .timeout(config.httpTimeout)
             .header("Content-Type", "application/json")
             .header(REPLICA_ID_HEADER, config.replicaId.headerValue())
-            .PUT(HttpRequest.BodyPublishers.ofString(source))
-            .build()
-        val result = try {
+        revision?.let { builder.header(SYNC_REVISION_HEADER, it.toString()) }
+        base?.let { builder.header(SYNC_BASE_HEADER, it.toString()) }
+        val encoded = source.encodeToByteArray()
+        val request = builder.PUT(HttpRequest.BodyPublishers.ofByteArray(encoded)).build()
+        fun attempt(): HttpResponse<ByteArray> {
+            sentBytes += encoded.size
+            if (base == null) fullRequests++ else deltaRequests++
+            return client.send(request, HttpResponse.BodyHandlers.ofByteArray()).also {
+                receivedBytes += it.body().size
+            }
+        }
+        return try {
             try {
-                client.send(request, HttpResponse.BodyHandlers.discarding())
+                attempt()
             } catch (_: HttpTimeoutException) {
                 // Тот же запрос сохраняет байты снимка при потере подтверждения.
-                client.send(request, HttpResponse.BodyHandlers.discarding())
+                attempt()
             }
         } catch (failure: IOException) {
             throw ExchangeUnavailableException("Ошибка доставки снимка ${snapshot.teamId} соседу $peer: ${failure.message}", failure)
         }
+    }
+
+    private fun requireDelivered(peer: URI, snapshot: TeamSnapshot, result: HttpResponse<ByteArray>) {
         if (result.statusCode() != 200) {
             throw ExchangeUnavailableException("Сосед $peer вернул HTTP ${result.statusCode()} для снимка ${snapshot.teamId}.")
         }
@@ -134,6 +203,10 @@ internal class SnapshotExchange(
         client.close()
     }
 }
+
+internal data class ExchangeMetrics(
+    val sentBytes: Long, val receivedBytes: Long, val fullRequests: Long, val deltaRequests: Long,
+)
 
 internal data class ExchangeStatus(val automatic: Boolean, val linkEnabled: Boolean)
 

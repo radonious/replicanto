@@ -33,6 +33,7 @@ internal class ActiveActiveStand(
     bId: String = "B",
     aPeer: Int? = null,
     private val fourReplicas: Boolean = false,
+    private val deltaExchange: Boolean = false,
 ) : AutoCloseable {
     private val suffix = UUID.randomUUID().toString().replace("-", "")
     private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build()
@@ -115,6 +116,7 @@ internal class ActiveActiveStand(
                     "REPLICANTO_JDBC_PASSWORD" to db.password,
                     "REPLICANTO_DB_SCHEMA" to db.schema,
                     "REPLICANTO_SYNC_AUTO" to "false",
+                    "REPLICANTO_SYNC_MODE" to if (deltaExchange) "delta" else "full",
                     "REPLICANTO_SYNC_INTERVAL_MS" to "200",
                     "REPLICANTO_HTTP_TIMEOUT_MS" to "1200",
                 ),
@@ -224,6 +226,10 @@ internal class StandDatabase(val side: String, val schema: String) {
 
     fun version(): String = connect().use {
         it.rows("show server_version") { getString(1) }.single()
+    }
+
+    fun forgetReceipts() = connect().use {
+        it.createStatement().use { statement -> statement.executeUpdate("delete from $schema.replicanto_sync_receipt") }
     }
 
     fun clean() = connect().use {

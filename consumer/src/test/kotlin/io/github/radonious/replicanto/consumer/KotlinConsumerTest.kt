@@ -1,9 +1,11 @@
 package io.github.radonious.replicanto.consumer
 
+import io.github.radonious.replicanto.CrdtSnapshotJson
 import io.github.radonious.replicanto.OrSet
 import io.github.radonious.replicanto.OrSetAddition
 import io.github.radonious.replicanto.OrSetSnapshotJson
 import io.github.radonious.replicanto.OrSetTag
+import io.github.radonious.replicanto.ReplicatedText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -11,6 +13,19 @@ class KotlinConsumerTest {
     @Test
     fun runsQuickStart() {
         main()
+    }
+
+    @Test
+    fun exchangesTextUsingPublicApi() {
+        val first = ReplicatedText("A")
+        val second = ReplicatedText("B")
+        val json = CrdtSnapshotJson.text()
+
+        first.insert(0, "Привет")
+        second.merge(json.decode(json.encode(first.snapshot())))
+        second.insert(6, "!")
+        first.merge(second.snapshot())
+        assertEquals("Привет!", first.read())
     }
 
     @Test

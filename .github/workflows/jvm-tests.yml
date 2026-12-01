@@ -38,6 +38,8 @@ jobs:
           echo "ORG_GRADLE_PROJECT_replicantoVersion=$version" >> "$GITHUB_ENV"
       - name: Build, check the JVM ABI and stage the library
         run: sh ./gradlew --no-daemon build checkKotlinAbi publishReplicantoPublicationToVerificationRepository
+      - name: Test the shared offline text session
+        run: sh ./gradlew --no-daemon -p multiplatform jvmTest
       - name: Test independent Java and Kotlin consumers
         run: |
           consumer_dir="$(mktemp -d)"

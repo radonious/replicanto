@@ -61,8 +61,35 @@ public class OrSet<E>(private val replicaId: String) {
      * @throws IllegalArgumentException если снимок неполон или метка соответствует разным добавлениям.
      */
     public fun merge(snapshot: OrSetSnapshot<E>): Unit {
-        val incomingAdditions = snapshot.indexAdditionsByTag()
+        mergeAdditions(snapshot.indexAdditionsByTag(), snapshot.removedTags)
+    }
 
+    /** Возвращает изменения относительно полного снимка, подтверждённого получателем. */
+    public fun deltaSince(base: OrSetSnapshot<E>): OrSetDelta<E> {
+        val known = base.indexAdditionsByTag()
+        require(known.all { (tag, entry) -> additionsByTag[tag] == entry } && removedTags.containsAll(base.removedTags)) {
+            "The acknowledged snapshot must be a subset of the local state."
+        }
+        return OrSetDelta(
+            additionsByTag.filterKeys { it !in known }.values.toSet(),
+            removedTags - base.removedTags,
+        )
+    }
+
+    /**
+     * Сливает дельту. Возвращает false без изменений, если для удаления не хватает добавления.
+     * В этом случае отправителю следует повторить обмен полным снимком.
+     */
+    public fun mergeDelta(delta: OrSetDelta<E>): Boolean {
+        val incoming = delta.additions.associateBy { it.tag }
+        require(incoming.size == delta.additions.size) { "Each tag must identify one addition." }
+        val removals = delta.removedTags.toSet()
+        if (removals.any { it !in incoming && it !in additionsByTag }) return false
+        mergeAdditions(incoming, removals)
+        return true
+    }
+
+    private fun mergeAdditions(incomingAdditions: Map<OrSetTag, OrSetAddition<E>>, removals: Set<OrSetTag>) {
         var mergedCounter = counter
         for ((tag, addition) in incomingAdditions) {
             val existing = additionsByTag[tag]
@@ -73,13 +100,20 @@ public class OrSet<E>(private val replicaId: String) {
         }
 
         additionsByTag.putAll(incomingAdditions)
-        removedTags.addAll(snapshot.removedTags)
+        removedTags.addAll(removals)
         counter = mergedCounter
     }
 }
 
 /** Полное состояние OR-Set, включая добавления, метки которых уже удалены. */
 public data class OrSetSnapshot<E>(
+    public val additions: Set<OrSetAddition<E>>,
+    public val removedTags: Set<OrSetTag>,
+)
+
+/** Новые добавления и метки удаления OR-Set относительно подтверждённого состояния. */
+@Serializable
+public data class OrSetDelta<E>(
     public val additions: Set<OrSetAddition<E>>,
     public val removedTags: Set<OrSetTag>,
 )

@@ -1,0 +1,53 @@
+# Офлайн-заметка Replicanto
+
+Одна заметка редактируется локально и обменивается полным снимком через `PUT /note`. Сервер сливает изменения с JSONB-состоянием в PostgreSQL под блокировкой строки и возвращает снимок после commit. Каждый клиент хранит свой ID и состояние в отдельном каталоге. При повторном обмене уже принятый снимок можно передать снова.
+
+В опыте используется одна заметка и локальный HTTP-сервер. Позиции вставки и границы удаления вводятся в кодовых точках Unicode, начиная с нуля.
+
+## PostgreSQL и сервер
+
+Из корня репозитория запустите PostgreSQL через Docker Compose, затем сервер с JDK из `.java-version`:
+
+```sh
+docker compose -f examples/replicanto-postgres/compose.yaml up -d --wait
+sh ./gradlew -p multiplatform runNoteServer
+```
+
+Эндпоинт по умолчанию — `http://127.0.0.1:8080/note`. Чтобы сменить порт, передайте `--args='8081'`. Для своей БД задайте `REPLICANTO_NOTE_JDBC_URL`, `REPLICANTO_NOTE_DB_USER` и `REPLICANTO_NOTE_DB_PASSWORD`. При первом запуске сервер создаёт таблицу `replicanto_editor_note`.
+
+## Desktop
+
+В отдельном терминале откройте локальную заметку:
+
+```sh
+sh ./gradlew --no-daemon -q -p multiplatform runDesktopNote --args='/tmp/replicanto-desktop'
+```
+
+Введите `insert 0 Привет`, `read`, `sync http://127.0.0.1:8080/note` или `quit`. Для удаления используйте `remove <начало> <конец>`, где конец не входит в диапазон. При следующем запуске с тем же каталогом клиент восстанавливает ID и правки.
+
+## Android
+
+Установите Android SDK 36, задайте `ANDROID_HOME` и запустите эмулятор с Android 13 или новее. Из корня репозитория выполните:
+
+```sh
+sh ./gradlew -p multiplatform/android installDebug
+adb shell am start -n io.github.radonious.replicanto.editor.android/.NoteActivity
+```
+
+Android Emulator обращается к серверу на хосте по адресу `http://10.0.2.2:8080/note`. Кнопки вставки и удаления сохраняют правки сразу. Кнопка синхронизации отправляет их при доступном сервере.
+
+## iPhone Simulator
+
+На Apple Silicon с Xcode и установленным iOS Simulator запустите:
+
+```sh
+sh multiplatform/ios/build-simulator.sh
+xcrun simctl install booted multiplatform/build/ios/ReplicantoNote.app
+xcrun simctl launch booted io.github.radonious.replicanto.note
+```
+
+Симулятор обращается к серверу через `http://127.0.0.1:8080/note`. Сборка для симулятора использует тот же Kotlin-код, что и JVM. Для проверки общей логики из корня выполните `sh ./gradlew -p multiplatform jvmTest`.
+
+## Сценарий проверки
+
+На пустом сервере синхронизируйте все клиенты. На одном вставьте `A` с позиции 0 и оставьте правку локально. На другом вставьте `B` с позиции 0 и синхронизируйте его с сервером. Перезапустите первый клиент, убедитесь, что сохранилась строка `A`, затем выполните обмен на каждом клиенте. Во всех копиях окажутся оба символа в одном порядке. Порядок задаётся ID реплик. Повторите синхронизацию, затем удалите один символ и выполните обмен снова.

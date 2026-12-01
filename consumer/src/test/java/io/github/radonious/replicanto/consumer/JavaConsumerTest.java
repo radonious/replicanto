@@ -1,5 +1,7 @@
 package io.github.radonious.replicanto.consumer;
 
+import io.github.radonious.replicanto.CrdtSnapshotJson;
+import io.github.radonious.replicanto.GCounter;
 import io.github.radonious.replicanto.OrSet;
 import io.github.radonious.replicanto.OrSetAddition;
 import io.github.radonious.replicanto.OrSetSnapshot;
@@ -15,6 +17,17 @@ class JavaConsumerTest {
     @Test
     void runsQuickStart() {
         QuickStartJava.main(new String[0]);
+    }
+
+    @Test
+    void mergesIndependentCounterIncrements() {
+        var json = CrdtSnapshotJson.gCounter();
+        var first = new GCounter("A");
+        var second = new GCounter("B");
+        first.increment(2);
+        second.increment(3);
+        second.merge(json.decode(json.encode(first.snapshot())));
+        assertEquals(5L, second.read());
     }
 
     @Test

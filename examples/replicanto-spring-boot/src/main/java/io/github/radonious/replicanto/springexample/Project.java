@@ -3,6 +3,8 @@ package io.github.radonious.replicanto.springexample;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import io.github.radonious.replicanto.postgres.ReplicatedEntity;
+import io.github.radonious.replicanto.postgres.ReplicatedOrSet;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -12,6 +14,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @Entity
+@ReplicatedEntity(type = "project", table = "project", primaryKeyConstraint = "project_pkey")
 @Table(name = "project")
 public class Project {
     @Id
@@ -20,6 +23,7 @@ public class Project {
     private String name;
     @Column(nullable = false)
     @JdbcTypeCode(SqlTypes.JSON)
+    @ReplicatedOrSet(id = "labels")
     private Set<String> labels = new LinkedHashSet<>();
 
     protected Project() {

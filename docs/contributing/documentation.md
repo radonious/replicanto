@@ -29,3 +29,21 @@ Workflow `Documentation` собирает сайт в pull request. После �
 ## Выпуск пакетов
 
 Workflow `JVM tests and packages` сначала проверяет ядро и подключение через тестовый Maven-репозиторий в чистом проекте. После успешной проверки он публикует SNAPSHOT из `main` или фиксированную версию по тегу `v<версия>`, затем повторяет потребительские тесты через GitHub Packages. Для публикации workflow использует встроенный `GITHUB_TOKEN`.
+
+
+Публикуемый модуль — `io.github.radonious:replicanto`. GitHub Packages получает JVM JAR, JAR с исходниками, Maven POM и метаданные Gradle. Оба JAR включают `META-INF/LICENSE`. JVM-артефакт требует Java 25. Примеры Spring Boot, PostgreSQL и Kotlin Multiplatform запускаются из исходников репозитория.
+
+Для проверки фиксированной версии до выпуска выполните из корня репозитория:
+
+```sh
+version=0.1.0-alpha.1
+sh ./gradlew --no-daemon "-PreplicantoVersion=$version" \
+  build checkKotlinAbi publishReplicantoPublicationToVerificationRepository
+consumer_dir="$(mktemp -d)"
+cp consumer/build.gradle.kts consumer/settings.gradle.kts "$consumer_dir/"
+cp -R consumer/src "$consumer_dir/"
+sh ./gradlew --no-daemon -p "$consumer_dir" \
+  "-PreplicantoVersion=$version" "-PreplicantoRepository=$PWD/build/verification-repository" test
+```
+
+Команды проверяют сборку, метаданные и установку фиксированной версии без авторизации в GitHub. Для выпуска отправьте тег `v<версия>` на проверенный коммит. Actions проверит, что координаты свободны, опубликует пакет и повторит тесты потребителей уже через GitHub Packages. Успешный запуск `publish` подтверждает выпуск.

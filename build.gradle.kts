@@ -33,6 +33,12 @@ java {
     withSourcesJar()
 }
 
+tasks.withType<Jar>().configureEach {
+    from(layout.projectDirectory.file("LICENSE")) {
+        into("META-INF")
+    }
+}
+
 publishing {
     publications {
         create<MavenPublication>("replicanto") {

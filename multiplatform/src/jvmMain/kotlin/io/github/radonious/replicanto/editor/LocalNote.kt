@@ -15,15 +15,15 @@ public fun openLocalNote(directory: Path): OfflineTextSession {
     check(Files.exists(identity) || !Files.exists(snapshot)) { "Снимок без идентификатора реплики" }
     if (!Files.exists(identity)) replaceFile(identity, UUID.randomUUID().toString())
     return OfflineTextSession(
-        Files.readString(identity),
-        if (Files.exists(snapshot)) Files.readString(snapshot) else null,
+        Files.readAllBytes(identity).toString(Charsets.UTF_8),
+        if (Files.exists(snapshot)) Files.readAllBytes(snapshot).toString(Charsets.UTF_8) else null,
     ) { replaceFile(snapshot, it) }
 }
 
 private fun replaceFile(path: Path, value: String) {
     val temporary = Files.createTempFile(path.parent, ".note-", ".tmp")
     try {
-        Files.writeString(temporary, value)
+        Files.write(temporary, value.toByteArray(Charsets.UTF_8))
         Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     } finally {
         Files.deleteIfExists(temporary)

@@ -10,7 +10,7 @@ struct ReplicantoNoteApp: App {
 }
 
 @MainActor
-private final class NoteModel: ObservableObject {
+final class NoteModel: ObservableObject {
     @Published private(set) var text = ""
     @Published var status = ""
     @Published private(set) var syncing = false
@@ -124,5 +124,8 @@ private struct NoteView: View {
                 .disabled(note.syncing)
             if !note.status.isEmpty { Text(note.status).foregroundStyle(.secondary) }
         }
+        #if NOTE_VERIFY
+        .task { await verifyNote(note) }
+        #endif
     }
 }

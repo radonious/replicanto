@@ -8,26 +8,42 @@ case "$(uname -m)" in
     arm64) abi=arm64-v8a ;;
     *) exit 1 ;;
 esac
-image="system-images;android-36;default;$abi"
+image="system-images;android-33;default;$abi"
 "$sdk/sdkmanager" "$image"
 printf 'no\n' | "$sdk/avdmanager" create avd --name ReplicantoVerification --package "$image" --device pixel_6
-log="${RUNNER_TEMP:-/tmp}/replicanto-verification-emulator.log"
-ANDROID_I_WANT_MY_TCG=yes "$ANDROID_HOME/emulator/emulator" -avd ReplicantoVerification \
-    -no-window -no-audio -no-snapshot -accel off -gpu swiftshader -cores 2 -memory 2048 > "$log" 2>&1 &
-emulator_pid=$!
 sh ./gradlew --no-daemon -p multiplatform/android assembleDebug
-adb="$ANDROID_HOME/platform-tools/adb"
-for ((attempt=0; attempt<120; attempt++)); do
-    if ! kill -0 "$emulator_pid" 2>/dev/null; then
-        cat "$log"
-        exit 1
-    fi
-    if [[ $("$adb" -e shell getprop sys.boot_completed 2>/dev/null || true) == 1 ]]; then
-        "$adb" -e shell input keyevent 82
-        "$adb" -e install multiplatform/android/build/outputs/apk/debug/replicanto-android-note-debug.apk
-        exit 0
-    fi
-    sleep 3
-done
-cat "$log"
-exit 1
+log="${RUNNER_TEMP:-/tmp}/replicanto-verification-emulator.log"
+emulator="$ANDROID_HOME/emulator/emulator"
+"$emulator" -accel-check || true
+ANDROID_I_WANT_MY_TCG=yes "$emulator" -avd ReplicantoVerification \
+    -no-window -no-audio -no-snapshot -no-boot-anim -accel auto -gpu swiftshader \
+    -feature -Vulkan -cores 4 -memory 2048 > "$log" 2>&1 &
+emulator_pid=$!
+trap 'tail -80 "$log"' ERR
+python3 - "$emulator_pid" <<'PYTHON'
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+pid = int(sys.argv[1])
+adb = Path(os.environ["ANDROID_HOME"]) / "platform-tools/adb"
+deadline = time.monotonic() + 480
+while time.monotonic() < deadline:
+    os.kill(pid, 0)
+    try:
+        boot = subprocess.run([adb, "-e", "shell", "getprop", "sys.boot_completed"],
+                              capture_output=True, text=True, timeout=5)
+        if boot.stdout.strip() == "1":
+            break
+    except subprocess.TimeoutExpired:
+        pass
+    time.sleep(3)
+else:
+    raise SystemExit("Android emulator did not boot in eight minutes")
+
+subprocess.run([adb, "-e", "shell", "input", "keyevent", "82"], check=True, timeout=30)
+subprocess.run([adb, "-e", "install", "multiplatform/android/build/outputs/apk/debug/replicanto-android-note-debug.apk"],
+               check=True, timeout=90)
+PYTHON

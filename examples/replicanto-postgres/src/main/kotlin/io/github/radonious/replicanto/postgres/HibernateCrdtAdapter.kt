@@ -129,6 +129,24 @@ internal class HibernateCrdtAdapter(
         return CommandResult.APPLIED
     }
 
+    /** Блокирует сущность и возвращает данные создания для согласованного снимка всех полей. */
+    fun <T : Any> lockForExport(mapping: JpaReplicatedEntity<T>, id: UUID): T {
+        requireTransaction()
+        return lockEntity(mapping, id) ?: throw ReplicatedEntityNotFoundException(mapping.entityType, id)
+    }
+
+    fun <T : Any, V, S, C> exportState(field: JpaCrdtField<T, V, S, C>, entity: T, id: UUID): String {
+        registry.requireRegistered(field)
+        val state = entityManager.find(CrdtState::class.java, CrdtFieldId(field.entity.entityType, id, field.fieldId))
+        if (state != null) {
+            entityManager.refresh(state)
+            return state.snapshot
+        }
+        val empty = field.empty(replicaId)
+        check(field.read(entity) == field.project(empty)) { "Для непустого поля ${field.fieldId} отсутствует снимок." }
+        return field.encode(field.snapshot(empty))
+    }
+
     private fun <T : Any> lockEntity(mapping: JpaReplicatedEntity<T>, id: UUID): T? {
         val entity = entityManager.find(mapping.entityClass, id, LockModeType.PESSIMISTIC_WRITE) ?: return null
         // Flush сохраняет правки этого контекста перед перечитыванием уже загруженных объектов.

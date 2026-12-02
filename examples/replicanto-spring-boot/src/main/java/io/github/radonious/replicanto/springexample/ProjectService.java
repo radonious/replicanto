@@ -1,6 +1,7 @@
 package io.github.radonious.replicanto.springexample;
 
 import io.github.radonious.replicanto.postgres.CommandResult;
+import io.github.radonious.replicanto.postgres.HibernateAnnotatedCrdt;
 import io.github.radonious.replicanto.postgres.HibernateOrSetAdapter;
 import io.github.radonious.replicanto.postgres.JpaOrSetField;
 import io.github.radonious.replicanto.postgres.JpaOrSetRegistry;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -22,6 +24,7 @@ class ProjectService {
     private final HibernateOrSetAdapter adapter;
     private final JpaOrSetField<Project, String> labels;
     private final ObjectMapper json;
+    private final HibernateAnnotatedCrdt<Project> annotated;
 
     ProjectService(EntityManager entityManager, ObjectMapper json, @Value("${replicanto.replica-id}") String replicaId) {
         this.entityManager = entityManager;
@@ -33,7 +36,8 @@ class ProjectService {
         );
         labels = JpaOrSetField.fromAnnotatedStrings(metamodel, mapping, "labels", Project::labels, Project::replaceLabels);
         adapter = new HibernateOrSetAdapter(entityManager, replicaId,
-                new JpaOrSetRegistry(entityManager.getMetamodel(), labels));
+                new JpaOrSetRegistry(metamodel, labels));
+        annotated = new HibernateAnnotatedCrdt<>(entityManager, replicaId, mapping, List.of(labels));
     }
 
     @Transactional
@@ -55,7 +59,7 @@ class ProjectService {
     public ProjectView read(UUID id) {
         var project = entityManager.find(Project.class, id);
         if (project == null) throw new ReplicatedEntityNotFoundException("project", id);
-        return new ProjectView(project.id(), project.name(), project.labels());
+        return project.view();
     }
 
     @Transactional(readOnly = true)
@@ -68,6 +72,28 @@ class ProjectService {
     @Transactional
     public void importSnapshot(JpaOrSetSnapshot<String> snapshot) {
         adapter.importSnapshot(labels, snapshot);
+    }
+
+    @Transactional
+    public CommandResult command(UUID id, UUID operationId, String field, String name, String parameters) {
+        return annotated.command(id, operationId, field, name, parameters);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProjectView> listActive() {
+        return entityManager.createQuery(
+                "select p from Project p where p.status is null or p.status <> :archived order by p.id", Project.class)
+                .setParameter("archived", "ARCHIVED").getResultList().stream().map(Project::view).toList();
+    }
+
+    @Transactional
+    public String exportFull(UUID id) {
+        return annotated.exportSnapshot(id);
+    }
+
+    @Transactional
+    public void importFull(UUID id, String snapshot) {
+        annotated.importSnapshot(id, snapshot);
     }
 
     private String creation(String name) {
@@ -83,5 +109,6 @@ class ProjectService {
         return name.asString();
     }
 
-    record ProjectView(UUID id, String name, Set<String> labels) {}
+    record ProjectView(UUID id, String name, Set<String> labels, String status, long balance, long visits,
+                       Set<String> contributors, String description) {}
 }

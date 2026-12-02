@@ -217,6 +217,100 @@ def verify_first_delivery(port):
     print("Две первые доставки сохранили обе метки, одну строку проекта и пустой журнал.")
 
 
+def verify_annotated_fields(ports):
+    a, b = ports
+    project_id = str(uuid4())
+    path = f"/projects/{project_id}"
+    url = f"{path}/full-snapshot"
+    api(a, "POST", "/projects", {"id": project_id, "operationId": str(uuid4()), "name": "Multi", "label": "base"})
+
+    def apply(port, field, operation, parameters, operation_id=None, expected=200):
+        return api(port, "POST", f"{path}/fields/{field}/{operation}",
+                   {"operationId": operation_id or str(uuid4()), "parameters": parameters}, expected=expected)
+
+    def sync():
+        api(b, "PUT", url, api(a, "GET", url), expected=204)
+        api(a, "PUT", url, api(b, "GET", url), expected=204)
+        return [api(port, "GET", path) for port in ports]
+
+    apply(a, "status", "write", {"value": "ACTIVE"})
+    initial = api(a, "GET", url)
+    assert set(initial["fields"]) == {"status", "labels", "balance", "visits", "contributors", "description"}
+    api(b, "PUT", url, initial, expected=204)
+    assert api(b, "GET", path)["status"] == "ACTIVE"
+    apply(a, "status", "write", {"value": "DRAFT"})
+    apply(b, "status", "write", {"value": "REVIEW"})
+    assert all(view["status"] == "REVIEW" for view in sync())
+
+    apply(a, "status", "write", {"value": "ARCHIVED"})
+    apply(b, "labels", "add", {"element": "remote"})
+    for port, view in zip(ports, sync()):
+        assert view["status"] == "ARCHIVED" and set(view["labels"]) == {"base", "remote"}
+        assert project_id not in {item["id"] for item in api(port, "GET", "/projects")}
+    print("LWW-Register и OR-Set сошлись независимо. Архив скрыт в списке.")
+
+    operation = str(uuid4())
+    assert apply(a, "balance", "increment", {"amount": 5}, operation)["result"] == "APPLIED"
+    assert apply(a, "balance", "increment", {"amount": 5}, operation)["result"] == "ALREADY_APPLIED"
+    apply(a, "balance", "increment", {"amount": 5})
+    apply(a, "balance", "decrement", {"amount": 5}, operation, expected=409)
+    apply(b, "balance", "decrement", {"amount": 3})
+    assert all(view["balance"] == 7 for view in sync())
+    print("PN-Counter подтвердил дедупликацию по ID и независимость команд с разными ID.")
+
+    apply(a, "visits", "increment", {"amount": 2})
+    apply(b, "visits", "increment", {"amount": 3})
+    apply(a, "contributors", "add", {"element": "Ada"})
+    apply(b, "contributors", "add", {"element": "Grace"})
+    assert all(view["visits"] == 5 and set(view["contributors"]) == {"Ada", "Grace"} for view in sync())
+    print("G-Counter и G-Set объединили независимые изменения.")
+
+    apply(a, "description", "insert", {"index": 0, "text": "A"})
+    apply(b, "description", "insert", {"index": 0, "text": "B"})
+    assert all(view["description"] == "BA" for view in sync())
+    old = api(a, "GET", url)
+    apply(a, "description", "remove", {"from": 0, "until": 1})
+    sync()
+    api(a, "PUT", url, old, expected=204)
+    assert api(a, "GET", path)["description"] == "A"
+
+    # Формат корректен, но ссылка на предшественника отсутствует. Импорт должен откатить
+    # создание строки и запись OR-Set, которые выполняются раньше слияния текста.
+    bad_id = str(uuid4())
+    bad = api(a, "GET", url) | {"id": bad_id}
+    live = next(entry for entry in bad["fields"]["description"]["state"]["entries"] if entry["symbol"] == "A")
+    live["previous"] = {"replicaId": "absent", "clock": 1}
+    live["id"]["clock"] = 20
+    api(b, "PUT", f"/projects/{bad_id}/full-snapshot", bad, expected=400)
+    api(b, "GET", f"/projects/{bad_id}", expected=404)
+    assert sql(1, f"select count(*) from {SCHEMA}.replicanto_crdt_state where entity_id='{bad_id}'") == "0"
+    assert sql(1, f"select count(*) from {SCHEMA}.replicanto_crdt_state where entity_id='{project_id}'") == "6"
+    print("Полный снимок сохранил шесть полей. Ошибка слияния откатила создание сущности.")
+
+    race_id = str(uuid4())
+    race_url = f"/projects/{race_id}/full-snapshot"
+    new = api(a, "GET", url) | {"id": race_id}
+    concurrent = initial | {"id": race_id}
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        calls = [workers.submit(request, b, "PUT", race_url, value) for value in (new, concurrent)]
+        for future, value in zip(calls, (new, concurrent)):
+            status, details = future.result()
+            if status == 503:
+                api(b, "PUT", race_url, value, expected=204)
+            else:
+                assert status == 204, details
+    actual = api(b, "GET", f"/projects/{race_id}")
+    expected = api(a, "GET", path) | {"id": race_id}
+    for key in ("labels", "contributors"):
+        actual[key] = sorted(actual[key])
+        expected[key] = sorted(expected[key])
+    assert actual == expected, (actual, expected)
+    assert sql(1, f"select count(*) from {SCHEMA}.project where id='{race_id}'") == "1"
+    assert sql(1, f"select count(*) from {SCHEMA}.replicanto_crdt_state where entity_id='{race_id}'") == "6"
+    print("Конкурентные первые полные снимки сошлись в одной строке с шестью полями.")
+    return path
+
+
 def main():
     assert DB_PORTS[0] != DB_PORTS[1], "Нужны разные порты PostgreSQL."
     servers = [sql(node, "select system_identifier from pg_control_system()") for node in (0, 1)]
@@ -226,24 +320,38 @@ def main():
     assert jar.is_file(), "Сначала соберите bootJar."
     logs = Path(tempfile.mkdtemp(prefix="replicanto-spring-"))
     ports = http_ports()
+    def launch(index, replica, log):
+        env = os.environ | {
+            "REPLICANTO_REPLICA_ID": replica, "REPLICANTO_HTTP_PORT": str(ports[index]),
+            "REPLICANTO_JDBC_URL": f"jdbc:postgresql://127.0.0.1:{DB_PORTS[index]}/replicanto?ApplicationName={SCHEMA}_{replica}",
+            "REPLICANTO_JDBC_USER": DB_USER, "REPLICANTO_JDBC_PASSWORD": DB_PASSWORD,
+            "REPLICANTO_DB_SCHEMA": SCHEMA,
+        }
+        with log.open("w") as output:
+            return subprocess.Popen([java, "-jar", jar], env=env, stdout=output, stderr=output)
+
     processes = []
     try:
         for index, replica in enumerate(("A", "B")):
-            log = logs / f"{replica}.log"
-            env = os.environ | {
-                "REPLICANTO_REPLICA_ID": replica, "REPLICANTO_HTTP_PORT": str(ports[index]),
-                "REPLICANTO_JDBC_URL": f"jdbc:postgresql://127.0.0.1:{DB_PORTS[index]}/replicanto?ApplicationName={SCHEMA}_{replica}",
-                "REPLICANTO_JDBC_USER": DB_USER, "REPLICANTO_JDBC_PASSWORD": DB_PASSWORD,
-                "REPLICANTO_DB_SCHEMA": SCHEMA,
-            }
-            with log.open("w") as output:
-                processes.append(subprocess.Popen([java, "-jar", jar], env=env, stdout=output, stderr=output))
+            processes.append(launch(index, replica, logs / f"{replica}.log"))
         for index, replica in enumerate(("A", "B")):
             wait_ready(processes[index], ports[index], logs / f"{replica}.log")
         verify(ports)
         verify_rollback(ports[0])
         verify_first_delivery(ports[1])
         verify_local_write_and_import(ports[0])
+        path = verify_annotated_fields(ports)
+        processes[0].terminate()
+        processes[0].wait(timeout=10)
+        restart_log = logs / "A-restarted.log"
+        processes[0] = launch(0, "A", restart_log)
+        wait_ready(processes[0], ports[0], restart_log)
+        assert api(ports[0], "GET", path)["description"] == "A"
+        assert api(ports[0], "POST", f"{path}/fields/description/insert",
+                   {"operationId": str(uuid4()), "parameters": {"index": 1, "text": "!"}})["result"] == "APPLIED"
+        api(ports[1], "PUT", f"{path}/full-snapshot", api(ports[0], "GET", f"{path}/full-snapshot"), expected=204)
+        assert api(ports[1], "GET", path)["description"] == "A!"
+        print("ReplicatedText сохранил правку и продолжил обмен после перезапуска.")
         print(f"Приёмка Spring Boot на двух PostgreSQL прошла. Логи в {logs}.")
     finally:
         for process in processes:

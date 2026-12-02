@@ -15,6 +15,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.io.path.writeText
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -261,6 +263,83 @@ class DecemberActiveActiveTest {
                         releaseFirst.countDown()
                         proxy.stop(0)
                     }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun rejectsStaleAcknowledgementAfterRestartAndKeepsProgressPerEntity() {
+        val proxy = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val second = UUID.fromString("ffffffff-ffff-4fff-8fff-ffffffffffff")
+        val previousAck = AtomicReference<String>()
+        val replayOld = AtomicBoolean()
+        val blockSecond = AtomicBoolean()
+        HttpClient.newHttpClient().use { forwarding ->
+            ActiveActiveStand(evidence.resolve("ack-scope"), aPeer = proxy.address.port, deltaExchange = true).use { stand ->
+                val a = stand.a
+                val b = stand.b
+                proxy.createContext("/") { incoming ->
+                    incoming.use {
+                        val path = incoming.requestURI.path
+                        val body = incoming.requestBody.readAllBytes()
+                        val isFirst = path.startsWith("/teams/$teamId/")
+                        when {
+                            !isFirst && blockSecond.get() -> incoming.sendResponseHeaders(503, -1)
+                            isFirst && replayOld.get() -> {
+                                incoming.responseHeaders.set(SYNC_REVISION_HEADER, checkNotNull(previousAck.get()))
+                                incoming.sendResponseHeaders(200, -1)
+                            }
+                            else -> {
+                                val outbound = HttpRequest.newBuilder(b.uri(path)).timeout(Duration.ofSeconds(5))
+                                for (header in listOf("Content-Type", REPLICA_ID_HEADER, SYNC_REVISION_HEADER, SYNC_BASE_HEADER)) {
+                                    incoming.requestHeaders.getFirst(header)?.let { outbound.header(header, it) }
+                                }
+                                val request = outbound.PUT(HttpRequest.BodyPublishers.ofByteArray(body)).build()
+                                val response = forwarding.send(request, HttpResponse.BodyHandlers.ofByteArray())
+                                response.headers().firstValue(SYNC_REVISION_HEADER).ifPresent {
+                                    incoming.responseHeaders.set(SYNC_REVISION_HEADER, it)
+                                    if (isFirst) previousAck.set(it)
+                                }
+                                incoming.sendResponseHeaders(response.statusCode(), response.body().size.toLong())
+                                incoming.responseBody.write(response.body())
+                            }
+                        }
+                    }
+                }
+                proxy.start()
+                try {
+                    stand.start()
+                    a.createTeam(create)
+                    a.request("POST", "/teams",
+                        """{"id":"$second","operationId":"${UUID(0, 871)}","name":"Second","incidentId":"I42"}""")
+                    blockSecond.set(true)
+                    a.request("POST", "/sync/run", expect = 503)
+                    val acknowledgedFirst = checkNotNull(previousAck.get()).toLong()
+                    assertEquals(mapOf(teamId to acknowledgedFirst), a.db.acknowledgements())
+                    b.request("GET", "/teams/$second", expect = 404)
+                    a.request("POST", "/teams/$second/activate",
+                        """{"operationId":"${UUID(0, 872)}","incidentId":"I77"}""")
+                    a.incident("close", firstClose)
+                    a.stop()
+                    a.start()
+
+                    replayOld.set(true)
+                    a.request("POST", "/sync/run", expect = 503)
+                    assertEquals(mapOf(teamId to acknowledgedFirst), a.db.acknowledgements())
+                    assertEquals(setOf("I42"), b.view().activeIncidents)
+                    b.request("GET", "/teams/$second", expect = 404)
+
+                    replayOld.set(false)
+                    blockSecond.set(false)
+                    a.request("POST", "/sync/run")
+                    assertEquals(emptySet(), b.view().activeIncidents)
+                    assertEquals(setOf("I42", "I77"), b.db.state().teams.single { it.teamId == second }.activeIncidents)
+                    assertTrue(a.db.acknowledgements().getValue(teamId) > acknowledgedFirst)
+                    assertEquals(setOf(teamId, second), a.db.acknowledgements().keys)
+                    assertEquals(a.db.state().snapshots.toSet(), b.db.state().snapshots.toSet())
+                } finally {
+                    proxy.stop(0)
                 }
             }
         }

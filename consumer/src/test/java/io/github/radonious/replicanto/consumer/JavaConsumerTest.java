@@ -2,6 +2,9 @@ package io.github.radonious.replicanto.consumer;
 
 import io.github.radonious.replicanto.CrdtSnapshotJson;
 import io.github.radonious.replicanto.GCounter;
+import io.github.radonious.replicanto.GSet;
+import io.github.radonious.replicanto.LwwRegister;
+import io.github.radonious.replicanto.PnCounter;
 import io.github.radonious.replicanto.OrSet;
 import io.github.radonious.replicanto.OrSetAddition;
 import io.github.radonious.replicanto.OrSetSnapshot;
@@ -28,6 +31,43 @@ class JavaConsumerTest {
         second.increment(3);
         second.merge(json.decode(json.encode(first.snapshot())));
         assertEquals(5L, second.read());
+    }
+
+    @Test
+    void exchangesGrowOnlySetSnapshots() {
+        var codec = CrdtSnapshotJson.gSetForStrings();
+        var a = new GSet<String>();
+        var b = new GSet<String>();
+        a.add("alpha");
+        b.add("beta");
+        b.merge(codec.decode(codec.encode(a.snapshot())));
+        assertEquals(Set.of("alpha", "beta"), b.read());
+    }
+
+    @Test
+    void exchangesSignedCounterSnapshots() {
+        var codec = CrdtSnapshotJson.pnCounter();
+        var a = new PnCounter("A");
+        var b = new PnCounter("B");
+        a.increment(7);
+        b.decrement(4);
+        var snapshot = codec.decode(codec.encode(a.snapshot()));
+        b.merge(snapshot);
+        b.merge(snapshot);
+        assertEquals(3L, b.read());
+    }
+
+    @Test
+    void exchangesRegisterSnapshots() {
+        var codec = CrdtSnapshotJson.lwwRegisterForStrings();
+        var a = new LwwRegister<String>("A");
+        var b = new LwwRegister<String>("B");
+        a.write("draft");
+        b.write("active");
+        a.merge(codec.decode(codec.encode(b.snapshot())));
+        b.merge(codec.decode(codec.encode(a.snapshot())));
+        assertEquals("active", a.read());
+        assertEquals("active", b.read());
     }
 
     @Test

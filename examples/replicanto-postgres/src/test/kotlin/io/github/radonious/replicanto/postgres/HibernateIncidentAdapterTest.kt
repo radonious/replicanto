@@ -91,6 +91,13 @@ class HibernateIncidentAdapterTest {
                 }
                 assertEquals("23503", failure.sqlState)
             }
+            val nextId = UUID(0, 45)
+            factory.inTransaction { manager ->
+                assertEquals(CommandResult.APPLIED, HibernateIncidentAdapter(manager, "A").activate(teamId, nextId, "I99"))
+            }
+            val after = before.copy(additions = additions + OrSetAddition("I99", OrSetTag("A", 2)))
+            val next = addRow.copy(id = nextId, params = Json.parseToJsonElement("""{"incidentId":"I99"}"""))
+            assertStored(after, setOf("I42", "I99"), setOf(addRow, next))
         }
     }
 

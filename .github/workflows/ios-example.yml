@@ -8,6 +8,11 @@ on:
       - 'src/main/kotlin/**'
       - 'gradle/wrapper/**'
   workflow_dispatch:
+    inputs:
+      require_android:
+        description: Include Android in the common note scenario
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,7 +20,7 @@ permissions:
 jobs:
   simulator:
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6
         with:
@@ -28,5 +33,15 @@ jobs:
         env:
           REPLICANTO_VERIFY_NOTE: '1'
         run: sh multiplatform/ios/build-simulator.sh
-      - name: Verify iPhone and Desktop exchange through PostgreSQL
+      - name: Start Android Emulator
+        if: inputs.require_android
+        env:
+          RUNNER_TRACKING_ID: ''
+        run: bash multiplatform/android/start-verification-emulator.sh
+      - name: Verify the shared note through PostgreSQL
+        env:
+          REPLICANTO_VERIFY_ANDROID: ${{ inputs.require_android && '1' || '0' }}
         run: sh multiplatform/ios/verify-simulator.sh
+      - name: Stop Android Emulator
+        if: always() && inputs.require_android
+        run: '"$ANDROID_HOME/platform-tools/adb" -e emu kill || true'

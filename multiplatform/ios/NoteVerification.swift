@@ -10,16 +10,18 @@ func verifyNote(_ note: NoteModel) async {
     case "--check-offline":
         note.insert("I", at: "0")
         success = note.text == "I" && note.status.isEmpty
-    case "--check-merge":
+    case "--check-merge", "--check-merge-all":
         let restored = note.text == "I"
         await note.sync(endpoint: endpoint)
-        let converged = note.text == "DI" || note.text == "ID"
+        let expected = phase == "--check-merge-all" ? "ADI" : "DI"
+        let converged = String(note.text.sorted()) == expected
         let merged = note.text
         await note.sync(endpoint: endpoint)
         success = restored && converged && note.text == merged && note.status.isEmpty
-    case "--check-removal":
+    case "--check-removal", "--check-removal-all":
         await note.sync(endpoint: endpoint)
-        success = note.text == "I" && note.status.isEmpty
+        let expected = phase == "--check-removal-all" ? "AI" : "I"
+        success = String(note.text.sorted()) == expected && note.status.isEmpty
     default:
         return
     }

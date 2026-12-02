@@ -63,17 +63,44 @@ desktop() {
     sh ./gradlew --no-daemon -q -p multiplatform runDesktopNote --args="$work/desktop" | tail -n 1
 }
 endpoint=http://127.0.0.1:8080/note
-test "$(printf '%s\n' 'insert 0 D' "sync $endpoint" quit | desktop)" = D
-merged=$(check --check-merge)
+merge_phase=--check-merge
+removal_phase=--check-removal
+entries=2
+if [ "${REPLICANTO_VERIFY_ANDROID:-0}" = 1 ]; then
+    python3 multiplatform/android/verify-note.py insert
+    stored=
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do
+        stored=$("$postgres/psql" -h 127.0.0.1 -p 55432 -U replicanto -d replicanto -Atc \
+            "select snapshot #>> '{state,entries,0,symbol}' from replicanto_editor_note")
+        if [ "$stored" = A ]; then break; fi
+        sleep 1
+    done
+    test "$stored" = A
+    merge_phase=--check-merge-all
+    removal_phase=--check-removal-all
+    entries=3
+fi
+# Desktop вносит локальную правку до первого обмена. Порядок вставок определяется ID реплик.
+printf '%s\n' 'insert 0 D' "sync $endpoint" quit | desktop
+merged=$(check "$merge_phase")
 case "$merged" in
-    DI) index=0 ;;
-    ID) index=1 ;;
+    D*) index=0 ;;
+    ?D*) index=1 ;;
+    ??D*) index=2 ;;
     *) echo "$merged" >&2; exit 1 ;;
 esac
 test "$(printf '%s\n' "sync $endpoint" quit | desktop)" = "$merged"
-test "$(printf '%s\n' "remove $index $((index + 1))" "sync $endpoint" quit | desktop)" = I
-test "$(check --check-removal)" = I
+if [ "$entries" = 3 ]; then
+    python3 multiplatform/android/verify-note.py sync "$merged"
+fi
+remaining=$(printf '%s' "$merged" | tr -d D)
+test "$(printf '%s\n' "remove $index $((index + 1))" "sync $endpoint" quit | desktop)" = "$remaining"
+test "$(check "$removal_phase")" = "$remaining"
+if [ "$entries" = 3 ]; then
+    python3 multiplatform/android/verify-note.py sync "$remaining"
+    echo "Desktop, Android Emulator и iPhone Simulator показали один текст: $remaining"
+fi
 rows=$("$postgres/psql" -h 127.0.0.1 -p 55432 -U replicanto -d replicanto -Atc \
     "select jsonb_array_length(snapshot->'state'->'entries') || ':' || jsonb_array_length(snapshot->'state'->'removed') from replicanto_editor_note")
-test "$rows" = 2:1
+test "$rows" = "$entries:1"
 echo "iPhone Simulator, Desktop и PostgreSQL подтвердили офлайн-правку, повтор и удаление."

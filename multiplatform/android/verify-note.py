@@ -22,21 +22,32 @@ def nodes():
     return list(ElementTree.fromstring(source).iter("node"))
 
 
+def find(text, class_name=None):
+    for _ in range(8):
+        screen = nodes()
+        blocked = next((node for node in screen if node.get("text") == "Wait"
+                        and node.get("class") == "android.widget.Button"), None)
+        if blocked is not None:
+            touch(blocked)
+        else:
+            for node in screen:
+                if node.get("text") == text and (class_name is None or node.get("class") == class_name):
+                    return node
+        time.sleep(1)
+    raise AssertionError(f"Android не показал {text}")
+
+
+def touch(node):
+    left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
+    adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+
+
 def tap(text):
-    for node in nodes():
-        if node.get("text") == text:
-            left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
-            adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
-            return
-    raise AssertionError(f"Элемент не найден: {text}")
+    touch(find(text))
 
 
 def expect(text):
-    for _ in range(8):
-        if any(node.get("text") == text and node.get("class") == "android.widget.TextView" for node in nodes()):
-            return
-        time.sleep(1)
-    raise AssertionError(f"Android не показал {text}")
+    find(text, "android.widget.TextView")
 
 
 if sys.argv[1:] == ["insert"]:

@@ -33,11 +33,6 @@ jobs:
         env:
           REPLICANTO_VERIFY_NOTE: '1'
         run: sh multiplatform/ios/build-simulator.sh
-      - name: Start Android Emulator
-        if: inputs.require_android
-        env:
-          RUNNER_TRACKING_ID: ''
-        run: bash multiplatform/android/start-verification-emulator.sh
       - name: Verify the shared note through PostgreSQL
         env:
           REPLICANTO_VERIFY_ANDROID: ${{ inputs.require_android && '1' || '0' }}

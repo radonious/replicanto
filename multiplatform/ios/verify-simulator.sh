@@ -67,6 +67,8 @@ merge_phase=--check-merge
 removal_phase=--check-removal
 entries=2
 if [ "${REPLICANTO_VERIFY_ANDROID:-0}" = 1 ]; then
+    # iPhone и сервер уже готовы, прежде чем запускать программную эмуляцию Android.
+    bash multiplatform/android/start-verification-emulator.sh
     python3 multiplatform/android/verify-note.py insert
     stored=
     for attempt in 1 2 3 4 5 6 7 8 9 10; do

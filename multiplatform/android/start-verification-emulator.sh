@@ -17,7 +17,7 @@ emulator="$ANDROID_HOME/emulator/emulator"
 "$emulator" -accel-check || true
 ANDROID_I_WANT_MY_TCG=yes "$emulator" -avd ReplicantoVerification \
     -no-window -no-audio -no-snapshot -no-boot-anim -accel auto -gpu swiftshader \
-    -feature -Vulkan -cores 4 -memory 2048 > "$log" 2>&1 &
+    -feature -Vulkan -cores 2 -memory 2048 > "$log" 2>&1 &
 emulator_pid=$!
 trap 'tail -80 "$log"' ERR
 python3 - "$emulator_pid" <<'PYTHON'
@@ -36,7 +36,10 @@ while time.monotonic() < deadline:
         boot = subprocess.run([adb, "-e", "shell", "getprop", "sys.boot_completed"],
                               capture_output=True, text=True, timeout=5)
         if boot.stdout.strip() == "1":
-            break
+            ready = subprocess.run([adb, "-e", "shell", "service", "check", "activity"],
+                                   capture_output=True, text=True, timeout=5)
+            if "found" in ready.stdout and "not found" not in ready.stdout:
+                break
     except subprocess.TimeoutExpired:
         pass
     time.sleep(3)

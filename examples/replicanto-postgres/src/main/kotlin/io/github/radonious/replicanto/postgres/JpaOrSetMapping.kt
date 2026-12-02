@@ -1,5 +1,6 @@
 package io.github.radonious.replicanto.postgres
 
+import io.github.radonious.replicanto.OrSet
 import io.github.radonious.replicanto.OrSetSnapshot
 import io.github.radonious.replicanto.OrSetSnapshotJson
 import jakarta.persistence.metamodel.Metamodel
@@ -79,11 +80,20 @@ public class JpaOrSetField<T : Any, E>(
     internal val read: Function<T, Set<E>>,
     internal val write: BiConsumer<T, Set<E>>,
 ) {
-    internal val codec = OrSetSnapshotJson(elementSerializer)
-
-    init {
-        require(fieldId.isNotBlank())
-    }
+    private val codec = OrSetSnapshotJson(elementSerializer)
+    internal val crdt = JpaCrdtField(
+        entity = entity,
+        fieldId = fieldId,
+        kind = "or-set",
+        read = { read.apply(it).toSet() },
+        write = write::accept,
+        empty = ::OrSet,
+        merge = OrSet<E>::merge,
+        snapshot = OrSet<E>::snapshot,
+        project = OrSet<E>::read,
+        encode = codec::encode,
+        decode = codec::decode,
+    )
 
     public companion object {
         /** Проверяет JPA-атрибут Set<String> и берёт ID поля из @ReplicatedOrSet. */
@@ -122,30 +132,7 @@ public class JpaOrSetField<T : Any, E>(
 
 /** Проверяет стабильные имена и UUID-идентификаторы зарегистрированных сущностей. */
 public class JpaOrSetRegistry(metamodel: Metamodel, vararg fields: JpaOrSetField<*, *>) {
-    private val registered = fields.toSet()
-
-    init {
-        require(fields.map { it.entity.entityType to it.fieldId }.toSet().size == fields.size) {
-            "Повтор идентификатора CRDT-поля."
-        }
-        val entities = fields.map { it.entity }.distinct()
-        require(entities.map { it.entityType }.toSet().size == entities.size) {
-            "Тип сущности должен иметь одно описание."
-        }
-        require(entities.map { it.entityClass }.toSet().size == entities.size) {
-            "JPA-класс должен иметь один устойчивый тип."
-        }
-        for (entity in entities) {
-            val managed = metamodel.entity(entity.entityClass)
-            require(managed.hasSingleIdAttribute() && managed.idType.javaType == UUID::class.java) {
-                "Для ${entity.entityType} требуется одиночный UUID-ключ JPA."
-            }
-        }
-    }
-
-    internal fun requireRegistered(field: JpaOrSetField<*, *>) {
-        require(field in registered) { "Поле ${field.entity.entityType}/${field.fieldId} не зарегистрировано." }
-    }
+    internal val crdt = JpaCrdtRegistry(metamodel, *fields.map { it.crdt }.toTypedArray())
 }
 
 public data class JpaOrSetSnapshot<E>(

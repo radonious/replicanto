@@ -3,6 +3,8 @@ package io.github.radonious.replicanto.springexample;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import io.github.radonious.replicanto.postgres.CrdtKind;
+import io.github.radonious.replicanto.postgres.ReplicatedCrdt;
 import io.github.radonious.replicanto.postgres.ReplicatedEntity;
 import io.github.radonious.replicanto.postgres.ReplicatedOrSet;
 import jakarta.persistence.Table;
@@ -25,6 +27,27 @@ public class Project {
     @JdbcTypeCode(SqlTypes.JSON)
     @ReplicatedOrSet(id = "labels")
     private Set<String> labels = new LinkedHashSet<>();
+
+    @Column(columnDefinition = "text")
+    @ReplicatedCrdt(id = "status", kind = CrdtKind.LWW_REGISTER)
+    private String status;
+    @Column(nullable = false)
+    @ReplicatedCrdt(id = "balance", kind = CrdtKind.PN_COUNTER)
+    private long balance;
+    @Column(nullable = false)
+    @ReplicatedCrdt(id = "visits", kind = CrdtKind.G_COUNTER)
+    private long visits;
+    @Column(nullable = false)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @ReplicatedCrdt(id = "contributors", kind = CrdtKind.G_SET)
+    private Set<String> contributors = new LinkedHashSet<>();
+    @Column(nullable = false, columnDefinition = "text")
+    @ReplicatedCrdt(id = "description", kind = CrdtKind.REPLICATED_TEXT)
+    private String description = "";
+
+    ProjectService.ProjectView view() {
+        return new ProjectService.ProjectView(id, name, labels(), status, balance, visits, Set.copyOf(contributors), description);
+    }
 
     protected Project() {
     }

@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.List;
 import java.util.UUID;
 
 import static io.github.radonious.replicanto.springexample.ReplicationErrors.requireFields;
@@ -72,6 +73,30 @@ class ProjectController {
                 input.creation().toString(), codec.decode(input.state().toString())));
     }
 
+    @GetMapping
+    List<ProjectService.ProjectView> listActive() {
+        return service.listActive();
+    }
+
+    @PostMapping("/{id}/fields/{field}/{operation}")
+    CommandResponse command(@PathVariable UUID id, @PathVariable String field, @PathVariable String operation,
+                            @RequestBody FieldCommand input) {
+        requireFields(input.operationId(), input.parameters());
+        return new CommandResponse(service.command(id, input.operationId(), field, operation, input.parameters().toString()));
+    }
+
+    @GetMapping("/{id}/full-snapshot")
+    JsonNode exportFull(@PathVariable UUID id) {
+        return json.readTree(service.exportFull(id));
+    }
+
+    @PutMapping("/{id}/full-snapshot")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void importFull(@PathVariable UUID id, @RequestBody JsonNode snapshot) {
+        service.importFull(id, snapshot.toString());
+    }
+
+    record FieldCommand(UUID operationId, JsonNode parameters) {}
     record CreateProject(UUID id, UUID operationId, String name, String label) {}
     record LabelCommand(UUID operationId, String label) {}
     record CommandResponse(CommandResult result) {}

@@ -3,9 +3,14 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
-image='system-images;android-36;default;arm64-v8a'
+case "$(uname -m)" in
+    x86_64) abi=x86_64 ;;
+    arm64) abi=arm64-v8a ;;
+    *) exit 1 ;;
+esac
+image="system-images;android-36;default;$abi"
 "$sdk/sdkmanager" "$image"
-printf 'no\n' | "$sdk/avdmanager" create avd --name ReplicantoVerification --package "$image"
+printf 'no\n' | "$sdk/avdmanager" create avd --name ReplicantoVerification --package "$image" --device pixel_6
 log="${RUNNER_TEMP:-/tmp}/replicanto-verification-emulator.log"
 ANDROID_I_WANT_MY_TCG=yes "$ANDROID_HOME/emulator/emulator" -avd ReplicantoVerification \
     -no-window -no-audio -no-snapshot -accel off -gpu swiftshader -cores 2 -memory 2048 > "$log" 2>&1 &

@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   simulator:
-    runs-on: macos-26
+    runs-on: ${{ inputs.require_android && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6

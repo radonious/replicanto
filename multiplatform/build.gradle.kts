@@ -22,6 +22,11 @@ kotlin {
     iosSimulatorArm64 {
         binaries.framework { baseName = "Replicanto" }
     }
+    if (System.getProperty("os.arch") == "x86_64" && System.getProperty("os.name").startsWith("Mac")) {
+        iosX64 {
+            binaries.framework { baseName = "Replicanto" }
+        }
+    }
     sourceSets {
         commonMain {
             kotlin.srcDir("../src/main/kotlin")

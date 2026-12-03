@@ -8,25 +8,40 @@ on:
       - 'src/main/kotlin/**'
       - 'gradle/wrapper/**'
   workflow_dispatch:
+    inputs:
+      require_android:
+        description: Include Android in the common note scenario
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   simulator:
-    runs-on: macos-26
-    timeout-minutes: 20
+    runs-on: ${{ inputs.require_android && 'macos-26-intel' || 'macos-26' }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: actions/setup-java@v5
+        if: '!inputs.require_android'
         with:
           distribution: temurin
           java-version-file: .java-version
+      - name: Select the runner JDK 25
+        if: inputs.require_android
+        run: |
+          jdk="$(/usr/libexec/java_home -v 25)"
+          "$jdk/bin/java" -version
+          echo "JAVA_HOME=$jdk" >> "$GITHUB_ENV"
+          echo "$jdk/bin" >> "$GITHUB_PATH"
       - name: Build the iPhone app
         env:
           REPLICANTO_VERIFY_NOTE: '1'
         run: sh examples/offline-note/ios/build-simulator.sh
-      - name: Verify iPhone and Desktop exchange through PostgreSQL
+      - name: Verify the shared note through PostgreSQL
+        env:
+          REPLICANTO_VERIFY_ANDROID: ${{ inputs.require_android && '1' || '0' }}
         run: sh examples/offline-note/ios/verify-simulator.sh

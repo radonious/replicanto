@@ -63,5 +63,5 @@ dependencies {
 Из корня исходников Replicanto можно собрать и выполнить оба примера через тесты потребителя:
 
 ```sh
-sh ./gradlew -p consumer test
+sh ./gradlew -p examples/quickstart test
 ```

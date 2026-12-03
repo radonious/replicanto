@@ -84,18 +84,18 @@ tasks.test {
 
 dokka {
     pluginsConfiguration.html {
-        templatesDir.set(layout.projectDirectory.dir("dokka-templates"))
+        templatesDir.set(layout.projectDirectory.dir("docs/dokka"))
     }
 }
 
 val guidesDirectory = layout.buildDirectory.dir("mkdocs")
 val buildGuides by tasks.registering(Exec::class) {
-    commandLine("mkdocs", "build", "--strict")
-    inputs.dir("docs")
-    inputs.dir("docs-theme")
-    inputs.dir("consumer/src/main")
-    inputs.file("docs-hooks/snippets.py")
-    inputs.files("mkdocs.yml", "docs-requirements.txt")
+    commandLine("mkdocs", "build", "--strict", "--config-file", "docs/mkdocs.yml")
+    inputs.dir("docs/guides")
+    inputs.dir("docs/theme")
+    inputs.dir("examples/quickstart/src/main")
+    inputs.file("docs/hooks/snippets.py")
+    inputs.files("docs/mkdocs.yml", "docs/requirements.txt")
     outputs.dir(guidesDirectory)
 }
 
@@ -112,8 +112,10 @@ val springBootExample by tasks.registering(Zip::class) {
         into("replicanto")
     }
     from("examples") {
-        include("*/README.md", "*/build.gradle.kts", "*/settings.gradle.kts")
-        include("*/compose*.yaml", "*/bin/**", "*/src/**")
+        for (example in listOf("replicanto-postgres", "replicanto-spring-boot")) {
+            include("$example/README.md", "$example/build.gradle.kts", "$example/settings.gradle.kts")
+            include("$example/compose*.yaml", "$example/bin/**", "$example/src/**")
+        }
     }
 }
 

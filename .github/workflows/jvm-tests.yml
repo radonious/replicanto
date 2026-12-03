@@ -39,11 +39,11 @@ jobs:
       - name: Build, check the JVM ABI and stage the library
         run: sh ./gradlew --no-daemon build checkKotlinAbi publishReplicantoPublicationToVerificationRepository
       - name: Test the shared offline text session
-        run: sh ./gradlew --no-daemon -p multiplatform jvmTest
+        run: sh ./gradlew --no-daemon -p examples/offline-note jvmTest
       - name: Test independent Java and Kotlin consumers
         run: |
           consumer_dir="$(mktemp -d)"
-          cp -R consumer/. "$consumer_dir/"
+          cp -R examples/quickstart/. "$consumer_dir/"
           sh ./gradlew --no-daemon -p "$consumer_dir" "-PreplicantoRepository=$PWD/build/verification-repository" test
 
   publish:
@@ -101,6 +101,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           consumer_dir="$(mktemp -d)"
-          cp -R consumer/. "$consumer_dir/"
+          cp -R examples/quickstart/. "$consumer_dir/"
           sh ./gradlew --no-daemon --refresh-dependencies -p "$consumer_dir" \
             "-PreplicantoRepository=https://maven.pkg.github.com/$GITHUB_REPOSITORY" test

@@ -2,7 +2,7 @@
 
 Библиотека CRDT на Kotlin/JVM для репликации данных.
 
-[Руководства и справочник API](https://radonious.github.io/replicanto/) · [Локальная сборка документации](docs/contributing/documentation.md)
+[Руководства и справочник API](https://radonious.github.io/replicanto/) · [Локальная сборка документации](docs/guides/contributing/documentation.md)
 
 ## Инструменты сборки
 
@@ -58,7 +58,7 @@ dependencies {
 
 ### Kotlin
 
-Используйте тот же ID реплики, который назначило приложение, и восстановите полный снимок до первой записи. В примере исходный JSON содержит удалённую метку `(A, 1)`. После восстановления следующая запись получает `(A, 2)`. [Проверка потребителя](consumer/src/test/kotlin/io/github/radonious/replicanto/consumer/KotlinConsumerTest.kt) · [Сохранённый снимок v1](consumer/src/test/resources/orset-v1-removed-a1.json)
+Используйте тот же ID реплики, который назначило приложение, и восстановите полный снимок до первой записи. В примере исходный JSON содержит удалённую метку `(A, 1)`. После восстановления следующая запись получает `(A, 2)`. [Проверка потребителя](examples/quickstart/src/test/kotlin/io/github/radonious/replicanto/consumer/KotlinConsumerTest.kt) · [Сохранённый снимок v1](examples/quickstart/src/test/resources/orset-v1-removed-a1.json)
 
 ```kotlin
 import io.github.radonious.replicanto.OrSet
@@ -81,7 +81,7 @@ fun main(args: Array<String>) {
 
 ### Java
 
-Фабрика `OrSetSnapshotJson.forStrings()` возвращает кодек со строковым параметром типа. Для других типов используйте конструктор с собственным `KSerializer<E>`. [Проверка потребителя](consumer/src/test/java/io/github/radonious/replicanto/consumer/JavaConsumerTest.java)
+Фабрика `OrSetSnapshotJson.forStrings()` возвращает кодек со строковым параметром типа. Для других типов используйте конструктор с собственным `KSerializer<E>`. [Проверка потребителя](examples/quickstart/src/test/java/io/github/radonious/replicanto/consumer/JavaConsumerTest.java)
 
 ```java
 import io.github.radonious.replicanto.OrSet;
@@ -109,4 +109,4 @@ class Example {
 }
 ```
 
-Из корня `replicanto/` запустите оба потребительских теста через `sh ./gradlew -p consumer test --max-workers=2`. Директория `consumer/` содержит собственную Gradle-сборку. В CI она копируется рядом с `replicanto/` для проверки подключения из соседнего проекта.
+Из корня `replicanto/` запустите оба потребительских теста через `sh ./gradlew -p examples/quickstart test --max-workers=2`. Директория `examples/quickstart/` содержит собственную Gradle-сборку. В CI она копируется рядом с `replicanto/` для проверки подключения из соседнего проекта.

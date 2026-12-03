@@ -2,7 +2,7 @@
 set -eu
 
 cd "$(dirname "$0")/.."
-sh ../gradlew --no-daemon linkDebugFrameworkIosSimulatorArm64
+sh ../../gradlew --no-daemon linkDebugFrameworkIosSimulatorArm64
 
 frameworks=build/bin/iosSimulatorArm64/debugFramework
 app=build/ios/ReplicantoNote.app

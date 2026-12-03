@@ -42,4 +42,4 @@ first.merge(second.snapshot())
 check(first.read() == "Привет!")
 ```
 
-В каталоге [`multiplatform`](https://github.com/radonious/replicanto/tree/main/multiplatform) находится пример одной офлайн-заметки. Клиент хранит собственный идентификатор и снимок, а при подключении обменивается полным состоянием с сервером на PostgreSQL.
+В каталоге [`examples/offline-note`](https://github.com/radonious/replicanto/tree/main/examples/offline-note) находится пример одной офлайн-заметки. Клиент хранит собственный идентификатор и снимок, а при подключении обменивается полным состоянием с сервером на PostgreSQL.

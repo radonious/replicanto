@@ -28,7 +28,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - run: python -m pip install -r docs-requirements.txt
+      - run: python -m pip install -r docs/requirements.txt
       - run: sh ./gradlew --no-daemon buildDocumentation
       - name: Check website entry points
         run: |

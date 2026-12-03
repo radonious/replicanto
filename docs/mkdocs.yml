@@ -2,19 +2,20 @@ site_name: Replicanto
 site_description: Документация библиотеки Replicanto
 site_url: https://radonious.github.io/replicanto/
 repo_url: https://github.com/radonious/replicanto
-edit_uri: edit/main/docs/
-site_dir: build/mkdocs
+edit_uri: edit/main/docs/guides/
+docs_dir: guides
+site_dir: ../build/mkdocs
 theme:
   name: mkdocs
   locale: ru
-  custom_dir: docs-theme
+  custom_dir: theme
 extra_css:
   - assets/site.css
 plugins:
   - search:
       lang: [ru, en]
 hooks:
-  - docs-hooks/snippets.py
+  - hooks/snippets.py
 markdown_extensions:
   - fenced_code
   - tables

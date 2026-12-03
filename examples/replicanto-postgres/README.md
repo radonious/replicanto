@@ -117,7 +117,7 @@ curl -fsS "$b/teams/$id"
 ```sh
 export REPLICANTO_JDBC_URL=jdbc:postgresql://127.0.0.1:55433/replicanto
 sh replicanto/gradlew -p replicanto-postgres test activeActiveTest :replicanto:build :replicanto:checkKotlinAbi --max-workers=2
-sh replicanto/gradlew -p replicanto/consumer test --max-workers=2
+sh replicanto/gradlew -p replicanto/examples/quickstart test --max-workers=2
 sh replicanto/gradlew -p replicanto-in-memory test --max-workers=2
 ```
 

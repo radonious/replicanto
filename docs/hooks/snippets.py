@@ -1,8 +1,8 @@
-"""Вставляет проверяемые примеры consumer в быстрый старт."""
+"""Вставляет проверяемые примеры Java и Kotlin в быстрый старт."""
 from pathlib import Path
 
 
-SOURCE_ROOT = Path(__file__).resolve().parents[1] / "consumer" / "src" / "main"
+SOURCE_ROOT = Path(__file__).resolve().parents[2] / "examples" / "quickstart" / "src" / "main"
 PACKAGE_PATH = Path("io/github/radonious/replicanto/consumer")
 
 

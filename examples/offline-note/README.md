@@ -10,7 +10,7 @@
 
 ```sh
 docker compose -f examples/replicanto-postgres/compose.yaml up -d --wait
-sh ./gradlew -p multiplatform runNoteServer
+sh ./gradlew -p examples/offline-note runNoteServer
 ```
 
 Эндпоинт по умолчанию — `http://127.0.0.1:8080/note`. Чтобы сменить порт, передайте `--args='8081'`. Для своей БД задайте `REPLICANTO_NOTE_JDBC_URL`, `REPLICANTO_NOTE_DB_USER` и `REPLICANTO_NOTE_DB_PASSWORD`. При первом запуске сервер создаёт таблицу `replicanto_editor_note`.
@@ -20,7 +20,7 @@ sh ./gradlew -p multiplatform runNoteServer
 В отдельном терминале откройте локальную заметку:
 
 ```sh
-sh ./gradlew --no-daemon -q -p multiplatform runDesktopNote --args='/tmp/replicanto-desktop'
+sh ./gradlew --no-daemon -q -p examples/offline-note runDesktopNote --args='/tmp/replicanto-desktop'
 ```
 
 Введите `insert 0 Привет`, `read`, `sync http://127.0.0.1:8080/note` или `quit`. Для удаления используйте `remove <начало> <конец>`, где конец не входит в диапазон. При следующем запуске с тем же каталогом клиент восстанавливает ID и правки.
@@ -30,7 +30,7 @@ sh ./gradlew --no-daemon -q -p multiplatform runDesktopNote --args='/tmp/replica
 Установите Android SDK 36, задайте `ANDROID_HOME` и запустите эмулятор с Android 13 или новее. Из корня репозитория выполните:
 
 ```sh
-sh ./gradlew -p multiplatform/android installDebug
+sh ./gradlew -p examples/offline-note/android installDebug
 adb shell am start -n io.github.radonious.replicanto.editor.android/.NoteActivity
 ```
 
@@ -41,12 +41,12 @@ Android Emulator обращается к серверу на хосте по а�
 На Apple Silicon с Xcode и установленным iOS Simulator запустите:
 
 ```sh
-sh multiplatform/ios/build-simulator.sh
-xcrun simctl install booted multiplatform/build/ios/ReplicantoNote.app
+sh examples/offline-note/ios/build-simulator.sh
+xcrun simctl install booted examples/offline-note/build/ios/ReplicantoNote.app
 xcrun simctl launch booted io.github.radonious.replicanto.note
 ```
 
-Симулятор обращается к серверу через `http://127.0.0.1:8080/note`. Сборка для симулятора использует тот же Kotlin-код, что и JVM. Для проверки общей логики из корня выполните `sh ./gradlew -p multiplatform jvmTest`.
+Симулятор обращается к серверу через `http://127.0.0.1:8080/note`. Сборка для симулятора использует тот же Kotlin-код, что и JVM. Для проверки общей логики из корня выполните `sh ./gradlew -p examples/offline-note jvmTest`.
 
 ## Сценарий проверки
 

@@ -4,7 +4,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/ios-example.yml'
-      - 'multiplatform/**'
+      - 'examples/offline-note/**'
       - 'src/main/kotlin/**'
       - 'gradle/wrapper/**'
   workflow_dispatch:
@@ -27,6 +27,6 @@ jobs:
       - name: Build the iPhone app
         env:
           REPLICANTO_VERIFY_NOTE: '1'
-        run: sh multiplatform/ios/build-simulator.sh
+        run: sh examples/offline-note/ios/build-simulator.sh
       - name: Verify iPhone and Desktop exchange through PostgreSQL
-        run: sh multiplatform/ios/verify-simulator.sh
+        run: sh examples/offline-note/ios/verify-simulator.sh

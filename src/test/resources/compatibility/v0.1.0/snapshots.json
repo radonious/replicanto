@@ -1,0 +1,130 @@
+{
+    "or-set": {
+        "version": 1,
+        "additions": [
+            {
+                "element": "old",
+                "tag": {
+                    "replicaId": "A",
+                    "counter": 1
+                }
+            },
+            {
+                "element": "kept",
+                "tag": {
+                    "replicaId": "A",
+                    "counter": 2
+                }
+            }
+        ],
+        "removedTags": [
+            {
+                "replicaId": "A",
+                "counter": 1
+            }
+        ]
+    },
+    "g-set": {
+        "format": "g-set",
+        "version": 1,
+        "state": {
+            "elements": [
+                "existing"
+            ]
+        }
+    },
+    "g-counter": {
+        "format": "g-counter",
+        "version": 1,
+        "state": {
+            "components": {
+                "A": 4,
+                "B": 3
+            }
+        }
+    },
+    "pn-counter": {
+        "format": "pn-counter",
+        "version": 1,
+        "state": {
+            "positive": {
+                "components": {
+                    "A": 4,
+                    "B": 2
+                }
+            },
+            "negative": {
+                "components": {
+                    "A": 3,
+                    "B": 8
+                }
+            }
+        }
+    },
+    "lww-register": {
+        "format": "lww-register",
+        "version": 1,
+        "state": {
+            "entry": {
+                "clock": 1,
+                "replicaId": "B",
+                "value": "winner"
+            }
+        }
+    },
+    "replicated-text": {
+        "format": "replicated-text",
+        "version": 1,
+        "state": {
+            "entries": [
+                {
+                    "id": {
+                        "clock": 1,
+                        "replicaId": "A"
+                    },
+                    "previous": null,
+                    "symbol": "x"
+                },
+                {
+                    "id": {
+                        "clock": 2,
+                        "replicaId": "A"
+                    },
+                    "previous": {
+                        "clock": 1,
+                        "replicaId": "A"
+                    },
+                    "symbol": "🌍"
+                },
+                {
+                    "id": {
+                        "clock": 3,
+                        "replicaId": "A"
+                    },
+                    "previous": {
+                        "clock": 2,
+                        "replicaId": "A"
+                    },
+                    "symbol": "y"
+                },
+                {
+                    "id": {
+                        "clock": 4,
+                        "replicaId": "B"
+                    },
+                    "previous": {
+                        "clock": 3,
+                        "replicaId": "A"
+                    },
+                    "symbol": "!"
+                }
+            ],
+            "removed": [
+                {
+                    "clock": 1,
+                    "replicaId": "A"
+                }
+            ]
+        }
+    }
+}

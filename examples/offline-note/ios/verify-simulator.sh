@@ -26,6 +26,15 @@ cleanup() {
     rm -rf "$work"
 }
 trap cleanup EXIT
+
+android_check() {
+    "$ANDROID_HOME/platform-tools/adb" -e shell am force-stop io.github.radonious.replicanto.editor.android
+    result=$("$ANDROID_HOME/platform-tools/adb" -e shell am instrument -w -e phase "$1" -e expected "${2:-A}" \
+        io.github.radonious.replicanto.editor.android.test/io.github.radonious.replicanto.editor.android.NoteVerification)
+    printf '%s\n' "$result"
+    printf '%s\n' "$result" | grep -Fxq 'Replicanto Android OK'
+}
+
 xcrun simctl bootstatus "$simulator" -b
 app=io.github.radonious.replicanto.note
 xcrun simctl install "$simulator" examples/offline-note/build/ios/ReplicantoNote.app
@@ -57,7 +66,7 @@ if [ "${REPLICANTO_VERIFY_ANDROID:-0}" = 1 ]; then
     xcrun simctl shutdown "$simulator"
     android_started=1
     bash examples/offline-note/android/start-verification-emulator.sh
-    python3 examples/offline-note/android/verify-note.py insert
+    android_check insert
 fi
 "$postgres/initdb" -D "$work/db" -U replicanto -A trust > "$work/initdb.log"
 "$postgres/pg_ctl" -D "$work/db" -l "$work/postgres.log" -o "-h 127.0.0.1 -p 55432" start
@@ -84,7 +93,7 @@ android_vm() {
 }
 
 if [ "$android_started" = 1 ]; then
-    python3 examples/offline-note/android/verify-note.py publish
+    android_check publish
     stored=
     for attempt in 1 2 3 4 5 6 7 8 9 10; do
         stored=$("$postgres/psql" -h 127.0.0.1 -p 55432 -U replicanto -d replicanto -Atc \
@@ -115,7 +124,7 @@ test "$(check "$removal_phase")" = "$remaining"
 if [ "$entries" = 3 ]; then
     xcrun simctl shutdown "$simulator"
     android_vm start
-    python3 examples/offline-note/android/verify-note.py sync "$remaining"
+    android_check sync "$remaining"
     echo "Desktop, Android Emulator и iPhone Simulator показали один текст: $remaining"
 fi
 rows=$("$postgres/psql" -h 127.0.0.1 -p 55432 -U replicanto -d replicanto -Atc \

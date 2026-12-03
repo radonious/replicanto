@@ -11,7 +11,7 @@ esac
 image="system-images;android-33;default;$abi"
 "$sdk/sdkmanager" "$image"
 printf 'no\n' | "$sdk/avdmanager" create avd --name ReplicantoVerification --package "$image" --device pixel_6
-sh ./gradlew --no-daemon -p examples/offline-note/android assembleDebug
+sh ./gradlew --no-daemon -p examples/offline-note/android assembleDebug assembleDebugAndroidTest
 log="${RUNNER_TEMP:-/tmp}/replicanto-verification-emulator.log"
 emulator="$ANDROID_HOME/emulator/emulator"
 "$emulator" -accel-check || true
@@ -48,5 +48,7 @@ else:
 
 subprocess.run([adb, "-e", "shell", "input", "keyevent", "82"], check=True, timeout=30)
 subprocess.run([adb, "-e", "install", "examples/offline-note/android/build/outputs/apk/debug/replicanto-android-note-debug.apk"],
+               check=True, timeout=90)
+subprocess.run([adb, "-e", "install", "examples/offline-note/android/build/outputs/apk/androidTest/debug/replicanto-android-note-debug-androidTest.apk"],
                check=True, timeout=90)
 PYTHON

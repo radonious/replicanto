@@ -13,7 +13,7 @@ DUMP = "/sdcard/replicanto-note-verification.xml"
 
 
 def adb(*args):
-    return subprocess.check_output((ADB, "-e", *args), text=True, timeout=30)
+    return subprocess.check_output((ADB, "-e", *args), text=True, timeout=120)
 
 
 def nodes():
@@ -50,12 +50,20 @@ def expect(text):
     find(text, "android.widget.TextView")
 
 
+def launch():
+    adb("shell", "am", "start", "-n", f"{APP}/.NoteActivity")
+
+
 if sys.argv[1:] == ["insert"]:
-    adb("shell", "am", "start", "-W", "-n", f"{APP}/.NoteActivity")
+    launch()
     tap("Текст для вставки")
     adb("shell", "input", "text", "A")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     tap("ВСТАВИТЬ")
+    expect("A")
+elif sys.argv[1:] == ["publish"]:
+    adb("shell", "am", "force-stop", APP)
+    launch()
     expect("A")
     tap("СИНХРОНИЗИРОВАТЬ")
 else:

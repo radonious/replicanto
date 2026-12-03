@@ -17,7 +17,9 @@ else:
     raise SystemExit("iPhone simulator unavailable")
 ')
 server_pid=
+android_started=0
 cleanup() {
+    if [ "$android_started" = 1 ]; then "$ANDROID_HOME/platform-tools/adb" -e emu kill >/dev/null 2>&1 || true; fi
     if [ -n "$server_pid" ]; then kill "$server_pid" 2>/dev/null || true; fi
     "$postgres/pg_ctl" -D "$work/db" stop >/dev/null 2>&1 || true
     xcrun simctl shutdown "$simulator" >/dev/null 2>&1 || true
@@ -46,6 +48,12 @@ check() {
 
 # Первая правка сделана до запуска сервера. Следующая проверка стартует в новом процессе.
 test "$(check --check-offline)" = I
+if [ "${REPLICANTO_VERIFY_ANDROID:-0}" = 1 ]; then
+    xcrun simctl shutdown "$simulator"
+    android_started=1
+    bash examples/offline-note/android/start-verification-emulator.sh
+    python3 examples/offline-note/android/verify-note.py insert
+fi
 "$postgres/initdb" -D "$work/db" -U replicanto -A trust > "$work/initdb.log"
 "$postgres/pg_ctl" -D "$work/db" -l "$work/postgres.log" -o "-h 127.0.0.1 -p 55432" start
 "$postgres/createdb" -h 127.0.0.1 -p 55432 -U replicanto replicanto
@@ -70,9 +78,18 @@ android_vm() {
     "$ANDROID_HOME/platform-tools/adb" -e emu avd "$1"
 }
 
-if [ "${REPLICANTO_VERIFY_ANDROID:-0}" = 1 ]; then
-    android_vm start
-    python3 examples/offline-note/android/verify-note.py insert
+check_online() {
+    if [ "$android_started" = 1 ]; then
+        xcrun simctl bootstatus "$simulator" -b >&2
+    fi
+    check "$1"
+    if [ "$android_started" = 1 ]; then
+        xcrun simctl shutdown "$simulator"
+    fi
+}
+
+if [ "$android_started" = 1 ]; then
+    python3 examples/offline-note/android/verify-note.py publish
     stored=
     for attempt in 1 2 3 4 5 6 7 8 9 10; do
         stored=$("$postgres/psql" -h 127.0.0.1 -p 55432 -U replicanto -d replicanto -Atc \
@@ -88,7 +105,7 @@ if [ "${REPLICANTO_VERIFY_ANDROID:-0}" = 1 ]; then
 fi
 # Desktop вносит локальную правку до первого обмена. Порядок вставок определяется ID реплик.
 printf '%s\n' 'insert 0 D' "sync $endpoint" quit | desktop
-merged=$(check "$merge_phase")
+merged=$(check_online "$merge_phase")
 case "$merged" in
     D*) index=0 ;;
     ?D*) index=1 ;;
@@ -103,7 +120,7 @@ if [ "$entries" = 3 ]; then
 fi
 remaining=$(printf '%s' "$merged" | tr -d D)
 test "$(printf '%s\n' "remove $index $((index + 1))" "sync $endpoint" quit | desktop)" = "$remaining"
-test "$(check "$removal_phase")" = "$remaining"
+test "$(check_online "$removal_phase")" = "$remaining"
 if [ "$entries" = 3 ]; then
     android_vm start
     python3 examples/offline-note/android/verify-note.py sync "$remaining"

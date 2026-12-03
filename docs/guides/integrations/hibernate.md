@@ -56,6 +56,19 @@ docker compose -p replicanto-four-guide --profile four -f replicanto-postgres/co
 
 В Spring Boot-примере класс `Project` объявляет тип, таблицу и имя ограничения первичного ключа через `@ReplicatedEntity`. Поле `labels` объявляет стабильный ID через `@ReplicatedOrSet`. Дескриптор класса создаёт `JpaReplicatedEntity.fromAnnotations`, а `JpaOrSetField.fromAnnotatedStrings` связывает аннотированный JPA-атрибут `Set<String>` с чтением и обновлением поля. Приложение передаёт обработчики создания сущности при первой доставке. Стабильные ID сохраняются в снимках и журнале, поэтому при переименовании свойств оставляйте их прежними.
 
+Для собственного Spring Boot-приложения возьмите адаптер из исходного архива интеграций. Координата `io.github.radonious:replicanto` публикует ядро CRDT. Пример сборки адаптера находится в проекте `replicanto-postgres`.
+
+Включите в JPA-сканирование пакеты приложения и служебных сущностей адаптера. Например, в Spring Boot 4 для собственной сущности `Ticket` используйте:
+
+```java
+import io.github.radonious.replicanto.postgres.HibernateAnnotatedCrdt;
+import org.springframework.boot.persistence.autoconfigure.EntityScan;
+
+@EntityScan(basePackageClasses = {Ticket.class, HibernateAnnotatedCrdt.class})
+```
+
+Подключите миграции адаптера из `classpath:db/migration` и добавьте собственную миграцию таблицы и триггера `replicanto_register_entity`. На полях с JPA-доступом через поля задайте стабильные ID в `@ReplicatedOrSet` и `@ReplicatedCrdt`. Вызывайте команды, экспорт и импорт в транзакции приложения. В проверочном приложении на двух PostgreSQL после независимых правок сошлись все шесть полей одной сущности. [Проверка внешнего приложения](https://github.com/radonious/replicanto/issues/34)
+
 ## Подтверждения и дельта-обмен
 
 Сервис PostgreSQL использует полные снимки по умолчанию. При `REPLICANTO_SYNC_MODE=delta` первый обмен с соседом передаёт полный снимок. После подтверждения отправитель сохраняет в PostgreSQL именно принятый снимок и его ревизию, затем вычисляет дельты относительно этой базы. Получатель фиксирует состояние и подтверждение одной транзакцией. Состояние отправки и приёма переживает перезапуск, а при потере базы получателем отправитель повторяет полный снимок.

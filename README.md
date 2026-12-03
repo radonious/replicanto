@@ -30,7 +30,7 @@ export JAVA_HOME="$(/usr/libexec/java_home -v 25.0.2)"
 
 Запустите сборку из корня репозитория. На Windows используйте `.\gradlew.bat build --max-workers=2`, на macOS — `sh ./gradlew build --max-workers=2`. Для запуска только модульных тестов замените `build` на `test`.
 
-В GitHub Actions `actions/setup-java` выбирает Temurin по файлу `.java-version`. Wrapper выполняет `build checkKotlinAbi` и запускает тесты независимой сборки-потребителя. При изменении публичного API сравните эталон в `api/replicanto.api` с выводом `updateKotlinAbi` и проверьте клиентские примеры. [Конфигурация GitHub Actions](.github/workflows/jvm-tests.yml)
+В GitHub Actions `actions/setup-java` выбирает Temurin по файлу `.java-version`. Wrapper выполняет `build checkKotlinAbi` и запускает тесты независимой сборки-потребителя. При изменении публичного API сравните эталон в `gradle/abi/replicanto.api` с выводом `updateKotlinAbi` и проверьте клиентские примеры. [Конфигурация GitHub Actions](.github/workflows/jvm-tests.yml)
 
 ### Подключение
 

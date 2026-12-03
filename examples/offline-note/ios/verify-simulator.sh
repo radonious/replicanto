@@ -28,8 +28,12 @@ cleanup() {
 trap cleanup EXIT
 
 android_check() {
+    if [ "$1" != insert ]; then
+        "$ANDROID_HOME/platform-tools/adb" -e reverse tcp:8080 tcp:8080
+    fi
     "$ANDROID_HOME/platform-tools/adb" -e shell am force-stop io.github.radonious.replicanto.editor.android
     result=$("$ANDROID_HOME/platform-tools/adb" -e shell am instrument -w -e phase "$1" -e expected "${2:-A}" \
+        -e endpoint http://127.0.0.1:8080/note \
         io.github.radonious.replicanto.editor.android.test/io.github.radonious.replicanto.editor.android.NoteVerification)
     printf '%s\n' "$result"
     printf '%s\n' "$result" | grep -Fxq 'Replicanto Android OK'

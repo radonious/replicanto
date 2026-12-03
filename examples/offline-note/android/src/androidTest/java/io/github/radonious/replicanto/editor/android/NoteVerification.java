@@ -62,8 +62,12 @@ public final class NoteVerification extends Instrumentation {
                 throw new AssertionError("Неизвестный этап " + phase);
             }
             Button sync = findButton(form, "Синхронизировать");
+            EditText endpoint = findField(form, "URL обмена");
             TextView status = (TextView) form.getChildAt(form.getChildCount() - 1);
-            runOnMainSync(sync::performClick);
+            runOnMainSync(() -> {
+                endpoint.setText(arguments.getString("endpoint"));
+                sync.performClick();
+            });
             long deadline = SystemClock.elapsedRealtime() + 90_000;
             boolean[] complete = {false};
             while (SystemClock.elapsedRealtime() < deadline) {

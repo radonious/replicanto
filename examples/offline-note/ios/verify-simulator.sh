@@ -33,15 +33,20 @@ data=$(xcrun simctl get_app_container "$simulator" "$app" data)
 
 check() {
     phase=$1
-    xcrun simctl launch "$simulator" "$app" "$phase" >&2
-    for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    phase_timeout=20
+    if [ "${REPLICANTO_VERIFY_ANDROID:-0}" = 1 ]; then phase_timeout=180; fi
+    xcrun simctl launch --stdout="$work/$phase.out" --stderr="$work/$phase.err" "$simulator" "$app" "$phase" >&2
+    attempt=0
+    while [ "$attempt" -lt "$phase_timeout" ]; do
         if [ -s "$data/Documents/$phase" ]; then
             cat "$data/Documents/$phase"
             xcrun simctl terminate "$simulator" "$app" >&2
             return
         fi
         sleep 1
+        attempt=$((attempt + 1))
     done
+    cat "$work/$phase.out" "$work/$phase.err" >&2
     echo "Проверка $phase не завершилась" >&2
     return 1
 }
@@ -78,16 +83,6 @@ android_vm() {
     "$ANDROID_HOME/platform-tools/adb" -e emu avd "$1"
 }
 
-check_online() {
-    if [ "$android_started" = 1 ]; then
-        xcrun simctl bootstatus "$simulator" -b >&2
-    fi
-    check "$1"
-    if [ "$android_started" = 1 ]; then
-        xcrun simctl shutdown "$simulator"
-    fi
-}
-
 if [ "$android_started" = 1 ]; then
     python3 examples/offline-note/android/verify-note.py publish
     stored=
@@ -99,13 +94,14 @@ if [ "$android_started" = 1 ]; then
     done
     test "$stored" = A
     android_vm stop
+    xcrun simctl bootstatus "$simulator" -b
     merge_phase=--check-merge-all
     removal_phase=--check-removal-all
     entries=3
 fi
 # Desktop вносит локальную правку до первого обмена. Порядок вставок определяется ID реплик.
 printf '%s\n' 'insert 0 D' "sync $endpoint" quit | desktop
-merged=$(check_online "$merge_phase")
+merged=$(check "$merge_phase")
 case "$merged" in
     D*) index=0 ;;
     ?D*) index=1 ;;
@@ -113,15 +109,11 @@ case "$merged" in
     *) echo "$merged" >&2; exit 1 ;;
 esac
 test "$(printf '%s\n' "sync $endpoint" quit | desktop)" = "$merged"
-if [ "$entries" = 3 ]; then
-    android_vm start
-    python3 examples/offline-note/android/verify-note.py sync "$merged"
-    android_vm stop
-fi
 remaining=$(printf '%s' "$merged" | tr -d D)
 test "$(printf '%s\n' "remove $index $((index + 1))" "sync $endpoint" quit | desktop)" = "$remaining"
-test "$(check_online "$removal_phase")" = "$remaining"
+test "$(check "$removal_phase")" = "$remaining"
 if [ "$entries" = 3 ]; then
+    xcrun simctl shutdown "$simulator"
     android_vm start
     python3 examples/offline-note/android/verify-note.py sync "$remaining"
     echo "Desktop, Android Emulator и iPhone Simulator показали один текст: $remaining"

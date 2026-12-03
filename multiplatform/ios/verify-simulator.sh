@@ -66,9 +66,12 @@ endpoint=http://127.0.0.1:8080/note
 merge_phase=--check-merge
 removal_phase=--check-removal
 entries=2
+android_vm() {
+    "$ANDROID_HOME/platform-tools/adb" -e emu avd "$1"
+}
+
 if [ "${REPLICANTO_VERIFY_ANDROID:-0}" = 1 ]; then
-    # iPhone и сервер уже готовы, прежде чем запускать программную эмуляцию Android.
-    bash multiplatform/android/start-verification-emulator.sh
+    android_vm start
     python3 multiplatform/android/verify-note.py insert
     stored=
     for attempt in 1 2 3 4 5 6 7 8 9 10; do
@@ -78,6 +81,7 @@ if [ "${REPLICANTO_VERIFY_ANDROID:-0}" = 1 ]; then
         sleep 1
     done
     test "$stored" = A
+    android_vm stop
     merge_phase=--check-merge-all
     removal_phase=--check-removal-all
     entries=3
@@ -93,12 +97,15 @@ case "$merged" in
 esac
 test "$(printf '%s\n' "sync $endpoint" quit | desktop)" = "$merged"
 if [ "$entries" = 3 ]; then
+    android_vm start
     python3 multiplatform/android/verify-note.py sync "$merged"
+    android_vm stop
 fi
 remaining=$(printf '%s' "$merged" | tr -d D)
 test "$(printf '%s\n' "remove $index $((index + 1))" "sync $endpoint" quit | desktop)" = "$remaining"
 test "$(check "$removal_phase")" = "$remaining"
 if [ "$entries" = 3 ]; then
+    android_vm start
     python3 multiplatform/android/verify-note.py sync "$remaining"
     echo "Desktop, Android Emulator и iPhone Simulator показали один текст: $remaining"
 fi

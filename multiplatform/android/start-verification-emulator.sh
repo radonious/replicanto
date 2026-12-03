@@ -17,7 +17,7 @@ emulator="$ANDROID_HOME/emulator/emulator"
 "$emulator" -accel-check || true
 ANDROID_I_WANT_MY_TCG=yes "$emulator" -avd ReplicantoVerification \
     -no-window -no-audio -no-snapshot -no-boot-anim -accel auto -gpu swiftshader \
-    -feature -Vulkan -cores 2 -memory 2048 > "$log" 2>&1 &
+    -feature -Vulkan -cores 4 -memory 2048 > "$log" 2>&1 &
 emulator_pid=$!
 trap 'tail -80 "$log"' ERR
 python3 - "$emulator_pid" <<'PYTHON'
@@ -29,7 +29,7 @@ import time
 
 pid = int(sys.argv[1])
 adb = Path(os.environ["ANDROID_HOME"]) / "platform-tools/adb"
-deadline = time.monotonic() + 480
+deadline = time.monotonic() + 720
 while time.monotonic() < deadline:
     os.kill(pid, 0)
     try:
@@ -44,7 +44,7 @@ while time.monotonic() < deadline:
         pass
     time.sleep(3)
 else:
-    raise SystemExit("Android emulator did not boot in eight minutes")
+    raise SystemExit("Android emulator did not boot in twelve minutes")
 
 subprocess.run([adb, "-e", "shell", "input", "keyevent", "82"], check=True, timeout=30)
 subprocess.run([adb, "-e", "install", "multiplatform/android/build/outputs/apk/debug/replicanto-android-note-debug.apk"],

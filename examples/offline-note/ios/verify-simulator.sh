@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 work=$(mktemp -d)
 brew install postgresql@17
 postgres="$(brew --prefix postgresql@17)/bin"
@@ -26,7 +26,7 @@ cleanup() {
 trap cleanup EXIT
 xcrun simctl bootstatus "$simulator" -b
 app=io.github.radonious.replicanto.note
-xcrun simctl install "$simulator" multiplatform/build/ios/ReplicantoNote.app
+xcrun simctl install "$simulator" examples/offline-note/build/ios/ReplicantoNote.app
 data=$(xcrun simctl get_app_container "$simulator" "$app" data)
 
 check() {
@@ -49,7 +49,7 @@ test "$(check --check-offline)" = I
 "$postgres/initdb" -D "$work/db" -U replicanto -A trust > "$work/initdb.log"
 "$postgres/pg_ctl" -D "$work/db" -l "$work/postgres.log" -o "-h 127.0.0.1 -p 55432" start
 "$postgres/createdb" -h 127.0.0.1 -p 55432 -U replicanto replicanto
-sh ./gradlew --no-daemon -p multiplatform runNoteServer > "$work/server.log" 2>&1 &
+sh ./gradlew --no-daemon -p examples/offline-note runNoteServer > "$work/server.log" 2>&1 &
 server_pid=$!
 while ! grep -q '^http://127.0.0.1:8080/note$' "$work/server.log"; do
     if ! kill -0 "$server_pid" 2>/dev/null; then
@@ -60,7 +60,7 @@ while ! grep -q '^http://127.0.0.1:8080/note$' "$work/server.log"; do
 done
 
 desktop() {
-    sh ./gradlew --no-daemon -q -p multiplatform runDesktopNote --args="$work/desktop" | tail -n 1
+    sh ./gradlew --no-daemon -q -p examples/offline-note runDesktopNote --args="$work/desktop" | tail -n 1
 }
 endpoint=http://127.0.0.1:8080/note
 merge_phase=--check-merge
@@ -72,7 +72,7 @@ android_vm() {
 
 if [ "${REPLICANTO_VERIFY_ANDROID:-0}" = 1 ]; then
     android_vm start
-    python3 multiplatform/android/verify-note.py insert
+    python3 examples/offline-note/android/verify-note.py insert
     stored=
     for attempt in 1 2 3 4 5 6 7 8 9 10; do
         stored=$("$postgres/psql" -h 127.0.0.1 -p 55432 -U replicanto -d replicanto -Atc \
@@ -98,7 +98,7 @@ esac
 test "$(printf '%s\n' "sync $endpoint" quit | desktop)" = "$merged"
 if [ "$entries" = 3 ]; then
     android_vm start
-    python3 multiplatform/android/verify-note.py sync "$merged"
+    python3 examples/offline-note/android/verify-note.py sync "$merged"
     android_vm stop
 fi
 remaining=$(printf '%s' "$merged" | tr -d D)
@@ -106,7 +106,7 @@ test "$(printf '%s\n' "remove $index $((index + 1))" "sync $endpoint" quit | des
 test "$(check "$removal_phase")" = "$remaining"
 if [ "$entries" = 3 ]; then
     android_vm start
-    python3 multiplatform/android/verify-note.py sync "$remaining"
+    python3 examples/offline-note/android/verify-note.py sync "$remaining"
     echo "Desktop, Android Emulator и iPhone Simulator показали один текст: $remaining"
 fi
 rows=$("$postgres/psql" -h 127.0.0.1 -p 55432 -U replicanto -d replicanto -Atc \

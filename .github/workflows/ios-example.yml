@@ -4,7 +4,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/ios-example.yml'
-      - 'multiplatform/**'
+      - 'examples/offline-note/**'
       - 'src/main/kotlin/**'
       - 'gradle/wrapper/**'
   workflow_dispatch:
@@ -40,18 +40,18 @@ jobs:
       - name: Build the iPhone app
         env:
           REPLICANTO_VERIFY_NOTE: '1'
-        run: sh multiplatform/ios/build-simulator.sh
+        run: sh examples/offline-note/ios/build-simulator.sh
       - name: Prepare and pause the Android device
         if: inputs.require_android
         env:
           RUNNER_TRACKING_ID: ''
         run: |
-          bash multiplatform/android/start-verification-emulator.sh
+          bash examples/offline-note/android/start-verification-emulator.sh
           "$ANDROID_HOME/platform-tools/adb" -e emu avd stop
       - name: Verify the shared note through PostgreSQL
         env:
           REPLICANTO_VERIFY_ANDROID: ${{ inputs.require_android && '1' || '0' }}
-        run: sh multiplatform/ios/verify-simulator.sh
+        run: sh examples/offline-note/ios/verify-simulator.sh
       - name: Stop Android Emulator
         if: always() && inputs.require_android
         run: '"$ANDROID_HOME/platform-tools/adb" -e emu kill || true'

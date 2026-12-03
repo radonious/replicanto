@@ -8,7 +8,7 @@ case "$architecture" in
     x86_64) target=iosX64; task=linkDebugFrameworkIosX64 ;;
     *) exit 1 ;;
 esac
-sh ../gradlew --no-daemon "$task"
+sh ../../gradlew --no-daemon "$task"
 
 frameworks="build/bin/$target/debugFramework"
 app=build/ios/ReplicantoNote.app

@@ -228,6 +228,12 @@ internal class StandDatabase(val side: String, val schema: String) {
         it.rows("show server_version") { getString(1) }.single()
     }
 
+    fun acknowledgements(): Map<UUID, Long> = connect().use { connection ->
+        connection.rows("select team_id, revision from $schema.replicanto_sync_ack") {
+            getObject(1, UUID::class.java) to getLong(2)
+        }.toMap()
+    }
+
     fun forgetReceipts() = connect().use {
         it.createStatement().use { statement -> statement.executeUpdate("delete from $schema.replicanto_sync_receipt") }
     }

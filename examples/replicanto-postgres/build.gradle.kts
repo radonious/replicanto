@@ -29,7 +29,9 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
-    filter.excludeTestsMatching("*.DecemberActiveActiveTest").excludeTestsMatching("*.FourReplicaTest")
+    filter.excludeTestsMatching("*.DecemberActiveActiveTest")
+        .excludeTestsMatching("*.FourReplicaTest")
+        .excludeTestsMatching("*.OrSetExchangeBenchmark")
 }
 
 fun registerStandTest(taskName: String, testClass: String, reportName: String, summary: String) {
@@ -54,3 +56,10 @@ registerStandTest("activeActiveTest", "DecemberActiveActiveTest", "active-active
     "Проверяет HTTP-обмен двух процессов на независимых PostgreSQL.")
 registerStandTest("fourReplicaTest", "FourReplicaTest", "four-replicas",
     "Проверяет передачу через соседей и сходимость четырёх реплик после разрыва связи.")
+registerStandTest("orSetExchangeBenchmark", "OrSetExchangeBenchmark", "or-set-exchange",
+    "Сравнивает полный и дельта-обмен OR-Set на четырёх репликах.")
+
+tasks.named<Test>("orSetExchangeBenchmark") {
+    systemProperty("replicanto.benchmark.repeats", providers.gradleProperty("benchmarkRepeats").orElse("3").get())
+    systemProperty("replicanto.benchmark.seed", providers.gradleProperty("benchmarkSeed").orElse("42").get())
+}

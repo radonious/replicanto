@@ -28,6 +28,8 @@ dependencies {
 
 После успешных проверок в `main` CI обновляет `0.1.0-SNAPSHOT`. Команда `./gradlew --refresh-dependencies build` обновляет зависимости в стороннем проекте. Для воспроизводимой сборки используйте фиксированную версию `0.1.0`, опубликованную по тегу `v0.1.0`.
 
+Одна и та же зависимость работает из Java и Kotlin. В Java вызывайте фабрики кодеков как статические методы, например `OrSetSnapshotJson.forStrings()` и `CrdtSnapshotJson.text()`. Для своего типа данных можно передать реализацию `KSerializer` из Java. [Примеры запуска](https://github.com/radonious/replicanto/tree/main/examples/quickstart) · [Справочник API](https://radonious.github.io/replicanto/api/)
+
 ## Подключение исходников
 
 Для локального подключения нужен JDK 25. Разместите приложение и исходники `replicanto/` в соседних папках. В `settings.gradle.kts` приложения подключите сборку:

@@ -26,9 +26,17 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-java@v5
+        if: '!inputs.require_android'
         with:
           distribution: temurin
           java-version-file: .java-version
+      - name: Select the runner JDK 25
+        if: inputs.require_android
+        run: |
+          jdk="$(/usr/libexec/java_home -v 25)"
+          "$jdk/bin/java" -version
+          echo "JAVA_HOME=$jdk" >> "$GITHUB_ENV"
+          echo "$jdk/bin" >> "$GITHUB_PATH"
       - name: Build the iPhone app
         env:
           REPLICANTO_VERIFY_NOTE: '1'

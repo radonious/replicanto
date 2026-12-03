@@ -6,16 +6,7 @@ JVM-сервис обслуживает команды `Team` с полем `act
 
 ## Подготовка рабочей папки
 
-Разместите рядом `replicanto/`, `replicanto-in-memory/` и `replicanto-postgres/` из одной версии рабочей папки. Например, из новой пустой папки перенесите исходники и Wrapper из имеющейся копии.
-
-```sh
-source_dir=/path/to/MD
-(
-  cd "$source_dir"
-  tar --exclude=.git --exclude=.gradle --exclude=.kotlin --exclude=build \
-      -cf - replicanto replicanto-in-memory replicanto-postgres
-) | tar -xf -
-```
+Распакуйте [исходный архив интеграций](https://radonious.github.io/replicanto/downloads/replicanto-spring-boot.zip) в пустую папку. В архиве уже есть соседние сборки `replicanto/` и `replicanto-postgres/` и Gradle Wrapper.
 
 Настройте `JAVA_HOME` на JDK 25. Первый запуск Wrapper скачивает Gradle и зависимости, а первый запуск Compose загружает `postgres:17-alpine`. Команды ниже выполняются из папки с соседними Gradle-проектами на macOS или Linux.
 

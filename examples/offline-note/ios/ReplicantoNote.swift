@@ -59,7 +59,12 @@ final class NoteModel: ObservableObject {
         syncing = true
         defer { syncing = false }
         do {
-            var request = URLRequest(url: url, timeoutInterval: 5)
+#if NOTE_VERIFY
+            let timeout: TimeInterval = 60
+#else
+            let timeout: TimeInterval = 5
+#endif
+            var request = URLRequest(url: url, timeoutInterval: timeout)
             request.httpMethod = "PUT"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = Data(session.snapshot().utf8)

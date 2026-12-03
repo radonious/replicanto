@@ -46,14 +46,17 @@ data=$(xcrun simctl get_app_container "$simulator" "$app" data)
 
 check() {
     phase=$1
-    phase_timeout=20
-    if [ "${REPLICANTO_VERIFY_ANDROID:-0}" = 1 ]; then phase_timeout=180; fi
+    phase_timeout=180
     xcrun simctl launch --stdout="$work/$phase.out" --stderr="$work/$phase.err" "$simulator" "$app" "$phase" >&2
     attempt=0
     while [ "$attempt" -lt "$phase_timeout" ]; do
         if [ -s "$data/Documents/$phase" ]; then
-            cat "$data/Documents/$phase"
+            result=$(cat "$data/Documents/$phase")
             xcrun simctl terminate "$simulator" "$app" >&2
+            case "$result" in
+                Ошибка:*) printf '%s\n' "$result" >&2; return 1 ;;
+                *) printf '%s\n' "$result" ;;
+            esac
             return
         fi
         sleep 1

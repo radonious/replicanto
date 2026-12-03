@@ -10,7 +10,7 @@
 
 ## Запуск двух реплик
 
-Из общей папки с `replicanto/`, `replicanto-postgres/` и `replicanto-spring-boot/` выберите JDK 25 и соберите приложение.
+Распакуйте [исходный архив интеграций](https://radonious.github.io/replicanto/downloads/replicanto-spring-boot.zip) в пустую папку. Понадобятся JDK 25 с настроенным `JAVA_HOME` и Docker с Compose. Из папки с тремя распакованными сборками запустите PostgreSQL и соберите приложение.
 
 ```sh
 docker compose -f replicanto-postgres/compose.active-active.yaml up -d --wait

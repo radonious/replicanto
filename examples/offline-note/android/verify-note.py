@@ -17,13 +17,15 @@ def adb(*args):
 
 
 def nodes():
-    adb("shell", "uiautomator", "dump", DUMP)
-    source = adb("exec-out", "cat", DUMP)
-    return list(ElementTree.fromstring(source).iter("node"))
+    adb("shell", "rm", "-f", DUMP)
+    if "dumped to" not in adb("shell", "uiautomator", "dump", DUMP):
+        return []
+    return list(ElementTree.fromstring(adb("exec-out", "cat", DUMP)).iter("node"))
 
 
 def find(text, class_name=None):
-    for _ in range(8):
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
         screen = nodes()
         blocked = next((node for node in screen if node.get("text") == "Wait"
                         and node.get("class") == "android.widget.Button"), None)
@@ -34,7 +36,9 @@ def find(text, class_name=None):
                 if node.get("text") == text and (class_name is None or node.get("class") == class_name):
                     return node
         time.sleep(1)
-    raise AssertionError(f"Android не показал {text}")
+    focus = adb("shell", "dumpsys", "window", "windows")
+    current = next((line.strip() for line in focus.splitlines() if "mCurrentFocus" in line), "")
+    raise AssertionError(f"Android не показал {text}. {current}")
 
 
 def touch(node):

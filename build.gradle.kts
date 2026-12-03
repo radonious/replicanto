@@ -19,7 +19,9 @@ repositories {
 
 kotlin {
     jvmToolchain(25)
-    abiValidation()
+    abiValidation {
+        referenceDumpDir.set(layout.projectDirectory.dir("gradle/abi"))
+    }
     explicitApi()
 }
 
@@ -108,7 +110,7 @@ val springBootExample by tasks.registering(Zip::class) {
     isReproducibleFileOrder = true
     from(layout.projectDirectory) {
         include("LICENSE", ".java-version", "settings.gradle.kts", "build.gradle.kts", "gradle.properties")
-        include("gradlew", "gradlew.bat", "gradle/wrapper/**", "src/main/**")
+        include("gradlew", "gradlew.bat", "gradle/wrapper/**", "gradle/abi/**", "src/main/**")
         into("replicanto")
     }
     from("examples") {

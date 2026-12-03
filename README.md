@@ -1,112 +1,115 @@
 # Replicanto
 
-Библиотека CRDT на Kotlin/JVM для репликации данных.
+**Репликация данных с помощью CRDT для Java и Kotlin.**
 
-[Руководства и справочник API](https://radonious.github.io/replicanto/) · [Локальная сборка документации](docs/guides/contributing/documentation.md)
+Реплики могут менять данные независимо и объединять правки после восстановления связи. Библиотека предоставляет множества, счётчики, регистр и реплицируемый текст с JSON-снимками для хранения и обмена.
 
-## Инструменты сборки
+[![JVM CI](https://github.com/radonious/replicanto/actions/workflows/jvm-tests.yml/badge.svg?branch=main)](https://github.com/radonious/replicanto/actions/workflows/jvm-tests.yml)
+[![Версия 0.1.0](https://img.shields.io/badge/version-0.1.0-2867B2)](https://github.com/radonious/replicanto/tree/v0.1.0)
+[![JDK 25](https://img.shields.io/badge/JDK-25%2B-5C4EE5)](https://radonious.github.io/replicanto/getting-started/)
+[![Лицензия MIT](https://img.shields.io/badge/license-MIT-288348)](LICENSE)
 
-Для локальной сборки и GitHub Actions используются Eclipse Temurin JDK 25.0.2+10, Gradle 9.4.1 и Kotlin/JVM 2.4.10. Temurin доступен для Windows x64 и macOS на Apple Silicon и Intel. [Релиз Temurin](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.2%2B10) · [Совместимость Gradle с Java](https://docs.gradle.org/current/userguide/compatibility.html#java) · [Совместимость Kotlin с Gradle](https://kotlinlang.org/docs/gradle-configure-project.html#apply-the-plugin)
+[Быстрый старт](https://radonious.github.io/replicanto/getting-started/) · [Справочник API](https://radonious.github.io/replicanto/api/) · [Hibernate и Spring Boot](https://radonious.github.io/replicanto/integrations/hibernate/)
 
-### Windows 11 (PowerShell)
+## Подключение
 
-```powershell
-$env:JAVA_HOME = 'C:\path\to\temurin-25.0.2'
-& "$env:JAVA_HOME\bin\java.exe" -version
-```
-
-### macOS
-
-```sh
-export JAVA_HOME="$(/usr/libexec/java_home -v 25.0.2)"
-"$JAVA_HOME/bin/java" -version
-```
-
-Команды задают `JAVA_HOME` для текущего сеанса терминала. Проверьте, что в выводе `java -version` есть `Temurin-25.0.2+10`.
-
-### Сборка и тесты
-
-Текущий JVM-артефакт требует Java 25 или новее. Для Java 25 собран байткод версии 69, а потребитель прошёл проверку на Temurin 25.
-
-Запустите сборку из корня репозитория. На Windows используйте `.\gradlew.bat build --max-workers=2`, на macOS — `sh ./gradlew build --max-workers=2`. Для запуска только модульных тестов замените `build` на `test`.
-
-В GitHub Actions `actions/setup-java` выбирает Temurin по файлу `.java-version`. Wrapper выполняет `build checkKotlinAbi` и запускает тесты независимой сборки-потребителя. При изменении публичного API сравните эталон в `gradle/abi/replicanto.api` с выводом `updateKotlinAbi` и проверьте клиентские примеры. [Конфигурация GitHub Actions](.github/workflows/jvm-tests.yml)
-
-### Подключение
-
-Для отдельных проектов используйте GitHub Packages. CI обновляет SNAPSHOT после проверок в `main` и публикует фиксированные версии по тегам `v*`. [Настройка зависимости](https://radonious.github.io/replicanto/getting-started/#github-packages)
-
-### Подключение исходников
-
-Реализация CRDT находится в `src/main/kotlin`, модульные тесты — в `src/test/kotlin`. Сквозные сценарии проверяют публичный API библиотеки из отдельных проектов. Чтобы подключить Replicanto в соседнем Gradle-проекте, добавьте `includeBuild("../replicanto")` в `settings.gradle.kts` и объявите зависимость `io.github.radonious:replicanto:0.1.0-SNAPSHOT`. [Составные сборки Gradle](https://docs.gradle.org/current/userguide/composite_builds.html)
+Добавьте в `build.gradle.kts` приложения. Понадобятся JDK 25 или новее, ваш логин GitHub в `GITHUB_ACTOR` и классический токен с правом `read:packages` в `GITHUB_TOKEN`. [Руководство по подключению](https://radonious.github.io/replicanto/getting-started/)
 
 ```kotlin
-// settings.gradle.kts соседнего проекта
-includeBuild("../replicanto")
-```
-
-```kotlin
-// build.gradle.kts проекта-потребителя
 repositories {
     mavenCentral()
+    maven {
+        url = uri("https://maven.pkg.github.com/radonious/replicanto")
+        content { includeModule("io.github.radonious", "replicanto") }
+        credentials {
+            username = providers.environmentVariable("GITHUB_ACTOR").orNull
+            password = providers.environmentVariable("GITHUB_TOKEN").orNull
+        }
+    }
 }
 
 dependencies {
-    implementation("io.github.radonious:replicanto:0.1.0-SNAPSHOT")
+    implementation("io.github.radonious:replicanto:0.1.0")
 }
 ```
 
-### Kotlin
+## Первый обмен
 
-Используйте тот же ID реплики, который назначило приложение, и восстановите полный снимок до первой записи. В примере исходный JSON содержит удалённую метку `(A, 1)`. После восстановления следующая запись получает `(A, 2)`. [Проверка потребителя](examples/quickstart/src/test/kotlin/io/github/radonious/replicanto/consumer/KotlinConsumerTest.kt) · [Сохранённый снимок v1](examples/quickstart/src/test/resources/orset-v1-removed-a1.json)
+Каждая реплика использует свой ID. Здесь реплика B получает JSON-снимок множества от реплики A.
+
+<details open>
+<summary>Kotlin</summary>
 
 ```kotlin
 import io.github.radonious.replicanto.OrSet
 import io.github.radonious.replicanto.OrSetSnapshotJson
-import java.io.File
 
-fun main(args: Array<String>) {
-    val saved = File(args.single()).readText()
-    val json = OrSetSnapshotJson.forStrings()
+fun main() {
     val a = OrSet<String>("A")
-    a.merge(json.decode(saved))
+    val b = OrSet<String>("B")
+    val json = OrSetSnapshotJson.forStrings()
 
-    a.add("I99")
-    val written = json.encode(a.snapshot())
-    a.merge(json.decode(saved))
-    check(a.read() == setOf("I99"))
-    println(written)
+    a.add("I42")
+    b.merge(json.decode(json.encode(a.snapshot())))
+    println(b.read()) // [I42]
 }
 ```
 
-### Java
+</details>
 
-Фабрика `OrSetSnapshotJson.forStrings()` возвращает кодек со строковым параметром типа. Для других типов используйте конструктор с собственным `KSerializer<E>`. [Проверка потребителя](examples/quickstart/src/test/java/io/github/radonious/replicanto/consumer/JavaConsumerTest.java)
+<details>
+<summary>Java</summary>
 
 ```java
 import io.github.radonious.replicanto.OrSet;
 import io.github.radonious.replicanto.OrSetSnapshotJson;
 
-import java.util.Set;
-
 class Example {
     public static void main(String[] args) {
-        OrSetSnapshotJson<String> json = OrSetSnapshotJson.forStrings();
-        OrSet<String> a = new OrSet<>("A");
-        OrSet<String> b = new OrSet<>("B");
+        var a = new OrSet<String>("A");
+        var b = new OrSet<String>("B");
+        var json = OrSetSnapshotJson.forStrings();
 
         a.add("I42");
-        String old = json.encode(a.snapshot());
-        b.merge(json.decode(old));
-        Set<String> visible = b.read();
-
-        b.remove("I42");
-        a.merge(json.decode(json.encode(b.snapshot())));
-        a.merge(json.decode(old));
-        System.out.println(visible);  // [I42]
-        System.out.println(a.read()); // []
+        b.merge(json.decode(json.encode(a.snapshot())));
+        System.out.println(b.read()); // [I42]
     }
 }
 ```
 
-Из корня `replicanto/` запустите оба потребительских теста через `sh ./gradlew -p examples/quickstart test --max-workers=2`. Директория `examples/quickstart/` содержит собственную Gradle-сборку. В CI она копируется рядом с `replicanto/` для проверки подключения из соседнего проекта.
+</details>
+
+## Возможности
+
+| Тип | Что реплицирует |
+| --- | --- |
+| OR-Set | Множество с добавлением и удалением. Поддерживает полные снимки и дельты. |
+| G-Set | Множество, которое растёт за счёт добавлений. |
+| G-Counter | Счётчик с приращениями. |
+| PN-Counter | Счётчик с приращениями и уменьшениями. |
+| LWW-Register | Одно значение с выбором победителя по логической версии. |
+| ReplicatedText | Текст с конкурентными вставками и удалениями. |
+
+Полные снимки доступны для всех шести типов. [Типы CRDT и правила слияния](https://radonious.github.io/replicanto/replication/crdt-types/)
+
+## Примеры
+
+| Пример | Что можно проверить |
+| --- | --- |
+| [Java и Kotlin](examples/quickstart/) | Подключение пакета и обмен снимками. |
+| [Hibernate и Spring Boot](examples/replicanto-spring-boot/) | Регистрация полей через `@ReplicatedEntity`, `@ReplicatedOrSet` и `@ReplicatedCrdt`. Адаптер из примера обрабатывает все шесть типов. |
+| [Стенд PostgreSQL](examples/replicanto-postgres/) | Репликация OR-Set на двух или четырёх узлах, разрыв связи, перезапуск, подтверждения и полный снимок при потере базы дельты. |
+| [Офлайн-заметка](examples/offline-note/) | Локальные правки в Desktop, Android и iPhone-клиентах и обмен через один сервер PostgreSQL. |
+
+## Разработка
+
+Для сборки из исходников задайте `JAVA_HOME` на JDK из [`.java-version`](.java-version) и запустите Gradle Wrapper.
+
+```sh
+sh ./gradlew build checkKotlinAbi
+sh ./gradlew -p examples/quickstart test
+```
+
+В Windows вместо `sh ./gradlew` используйте `.\gradlew.bat`. Эталон JVM-сигнатур хранится в [`gradle/abi/replicanto.api`](gradle/abi/replicanto.api). [Локальная сборка сайта и выпуск пакетов](docs/guides/contributing/documentation.md)
+
+Лицензия MIT. [Текст лицензии](LICENSE)

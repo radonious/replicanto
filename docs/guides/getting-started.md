@@ -20,13 +20,13 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.radonious:replicanto:0.1.0-SNAPSHOT")
+    implementation("io.github.radonious:replicanto:0.1.0")
 }
 ```
 
 Укажите в `GITHUB_ACTOR` логин GitHub, а в `GITHUB_TOKEN` — классический токен с правом `read:packages`. GitHub Packages требует авторизацию при скачивании даже для публичного пакета. [Документация GitHub о токенах](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-gradle-registry#authenticating-to-github-packages)
 
-После успешных проверок в `main` CI обновляет `0.1.0-SNAPSHOT`. Команда `./gradlew --refresh-dependencies build` обновляет зависимости в стороннем проекте. Для воспроизводимой сборки укажите опубликованную версию тега. Например, после публикации тега `v0.1.0-alpha.1` координаты будут `io.github.radonious:replicanto:0.1.0-alpha.1`.
+После успешных проверок в `main` CI обновляет `0.1.0-SNAPSHOT`. Команда `./gradlew --refresh-dependencies build` обновляет зависимости в стороннем проекте. Для воспроизводимой сборки используйте фиксированную версию `0.1.0`, опубликованную по тегу `v0.1.0`.
 
 ## Подключение исходников
 

@@ -1,5 +1,6 @@
 plugins {
     application
+    `java-library`
     kotlin("jvm") version "2.4.10"
     kotlin("plugin.jpa") version "2.4.10"
 }
@@ -18,6 +19,7 @@ kotlin {
 
 dependencies {
     implementation("io.github.radonious:replicanto:0.1.0-SNAPSHOT")
+    api("io.github.radonious:replicanto-hibernate:0.1.0-SNAPSHOT")
     implementation("org.hibernate.orm:hibernate-core:7.2.1.Final")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
     implementation("org.flywaydb:flyway-database-postgresql:11.20.0")

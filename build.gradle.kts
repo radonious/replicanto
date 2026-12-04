@@ -111,6 +111,7 @@ val springBootExample by tasks.registering(Zip::class) {
     from(layout.projectDirectory) {
         include("LICENSE", ".java-version", "settings.gradle.kts", "build.gradle.kts", "gradle.properties")
         include("gradlew", "gradlew.bat", "gradle/wrapper/**", "gradle/abi/**", "src/main/**")
+        include("replicanto-hibernate/build.gradle.kts", "replicanto-hibernate/src/main/**")
         into("replicanto")
     }
     from("examples") {

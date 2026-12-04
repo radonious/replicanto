@@ -8,14 +8,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.UUID
 
-public enum class CommandResult {
-    APPLIED,
-    ALREADY_APPLIED,
-}
-
-public class OperationMismatchException(operationId: UUID) :
-    IllegalArgumentException("Параметры команды с ID $operationId не совпадают с сохранёнными.")
-
 public class TeamConflictException(teamId: UUID) :
     IllegalArgumentException("Данные создания команды $teamId конфликтуют с сохранёнными.")
 

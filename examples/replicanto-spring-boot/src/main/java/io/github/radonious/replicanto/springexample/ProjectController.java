@@ -16,6 +16,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static io.github.radonious.replicanto.springexample.ReplicationErrors.requireFields;
@@ -36,6 +37,20 @@ class ProjectController {
     CommandResponse create(@RequestBody CreateProject input) {
         requireFields(input.id(), input.operationId(), input.name(), input.label());
         return new CommandResponse(service.create(input.id(), input.operationId(), input.name(), input.label()));
+    }
+
+    @PostMapping("/managed")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void createManaged(@RequestBody ManagedProject input) {
+        requireFields(input.id(), input.name(), input.labels());
+        service.createManaged(input.id(), input.name(), input.labels());
+    }
+
+    @PostMapping("/{id}/managed-labels")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void editManagedLabels(@PathVariable UUID id, @RequestBody ManagedLabels input) {
+        requireFields(input.add(), input.remove());
+        service.editManagedLabels(id, input.add(), input.remove());
     }
 
     @PostMapping("/{id}/add-label")
@@ -99,6 +114,8 @@ class ProjectController {
     record FieldCommand(UUID operationId, JsonNode parameters) {}
     record CreateProject(UUID id, UUID operationId, String name, String label) {}
     record LabelCommand(UUID operationId, String label) {}
+    record ManagedProject(UUID id, String name, Set<String> labels) {}
+    record ManagedLabels(Set<String> add, Set<String> remove) {}
     record CommandResponse(CommandResult result) {}
     record Snapshot(String type, UUID id, String field, JsonNode creation, JsonNode state) {}
 }

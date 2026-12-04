@@ -97,7 +97,7 @@ class Example {
 | Пример | Что можно проверить |
 | --- | --- |
 | [Java и Kotlin](examples/quickstart/) | Подключение пакета и обмен снимками. |
-| [Hibernate и Spring Boot](examples/replicanto-spring-boot/) | Регистрация полей через `@ReplicatedEntity`, `@ReplicatedOrSet` и `@ReplicatedCrdt`. Адаптер из примера обрабатывает все шесть типов. |
+| [Hibernate и Spring Boot](examples/replicanto-spring-boot/) | [Модуль Hibernate](replicanto-hibernate/) автоматически сохраняет аннотированные поля OR-Set при обычных операциях `Set`. Явные команды доступны для всех шести CRDT. |
 | [Стенд PostgreSQL](examples/replicanto-postgres/) | Репликация OR-Set на двух или четырёх узлах, разрыв связи, перезапуск, подтверждения и полный снимок при потере базы дельты. |
 | [Офлайн-заметка](examples/offline-note/) | Локальные правки в Desktop, Android и iPhone-клиентах и обмен через один сервер PostgreSQL. |
 

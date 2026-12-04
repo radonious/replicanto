@@ -6,7 +6,6 @@ import io.github.radonious.replicanto.OrSetSnapshotJson
 import kotlinx.serialization.json.Json
 import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.boot.Metadata
-import org.hibernate.boot.model.naming.Identifier
 import org.hibernate.boot.spi.BootstrapContext
 import org.hibernate.engine.spi.SessionFactoryImplementor
 import org.hibernate.engine.spi.Status
@@ -46,9 +45,8 @@ public class AutomaticOrSet(private val replicaId: String) : Integrator {
     }
 
     override fun integrate(metadata: Metadata, bootstrapContext: BootstrapContext, sessionFactory: SessionFactoryImplementor) {
-        val dialect = metadata.database.dialect
-        val defaultSchema = metadata.database.defaultNamespace.physicalName.schema()
-            ?: Identifier.toIdentifier(sessionFactory.properties["hibernate.default_schema"]?.toString())
+        val sqlContext = sessionFactory.sqlStringGenerationContext
+        val dialect = sqlContext.dialect
         val mappings = metadata.entityBindings.mapNotNull { binding ->
             val entity = binding.mappedClass ?: return@mapNotNull null
             val fields = binding.propertyClosure.mapIndexedNotNull { index, property ->
@@ -79,9 +77,9 @@ public class AutomaticOrSet(private val replicaId: String) : Integrator {
             require(fields.map { it.id }.toSet().size == fields.size) { "Повторяется ID CRDT-поля в ${entity.name}." }
             // Обычный Hibernate UPDATE иначе отправляет и неизменённые поля устаревшей сущности.
             binding.setDynamicUpdate(true)
-            val schema = (binding.table.schemaIdentifier ?: defaultSchema)?.render(dialect)
+            val schema = (binding.table.schemaIdentifier ?: sqlContext.defaultSchema)?.render(dialect)
             binding.entityName to ReplicatedSetEntity(
-                entity, annotation.type, qualified(schema, binding.table.nameIdentifier.render(dialect)),
+                entity, annotation.type, sqlContext.format(binding.table.qualifiedTableName),
                 binding.identifier.columns.single().getQuotedName(dialect),
                 qualified(schema, "replicanto_crdt_state"), qualified(schema, "replicanto_replica_identity"), fields,
             )
@@ -91,8 +89,8 @@ public class AutomaticOrSet(private val replicaId: String) : Integrator {
         }
         val listener = OrSetEvents(replicaId, mappings)
         val registry = sessionFactory.eventListenerRegistry
-        registry.prependListeners(EventType.PERSIST, listener)
-        registry.prependListeners(EventType.PERSIST_ONFLUSH, listener)
+        registry.appendListeners(EventType.PERSIST, listener)
+        registry.appendListeners(EventType.PERSIST_ONFLUSH, listener)
         registry.appendListeners(EventType.PRE_INSERT, listener)
         registry.appendListeners(EventType.POST_INSERT, listener)
         registry.appendListeners(EventType.POST_LOAD, listener)
@@ -121,6 +119,17 @@ private data class ReplicatedSetField(val id: String, val member: Field, val ind
     fun tracked(entity: Any): TrackedSet = trackedOrNull(entity)
         ?: error("Заменять аннотированное поле ${member.name} целиком нельзя. Используйте методы Set.")
 
+    fun insertValues(entity: Any, previous: Any?): Set<String> {
+        val tracker = trackedOrNull(entity)
+        check(previous !is TrackedSet || previous === tracker) {
+            "Заменять аннотированное поле ${member.name} целиком нельзя. Используйте методы Set."
+        }
+        check(member.get(entity) !is TrackedSet || tracker != null) {
+            "Поле ${member.name} содержит Set другого владельца."
+        }
+        return read(entity)
+    }
+
     fun attach(entity: Any, snapshot: OrSetSnapshot<String>) {
         val existing = trackedOrNull(entity)
         if (existing == null) member.set(entity, TrackedSet(entity, member, snapshot))
@@ -136,14 +145,15 @@ private class OrSetEvents(
 
     override fun onPersist(event: PersistEvent) {
         val entity = event.`object`
-        if (event.session.persistenceContextInternal.getEntry(entity) != null) return
-        val mapping = mappings.values.firstOrNull { it.entityClass == entity.javaClass } ?: return
+        val entry = event.session.persistenceContextInternal.getEntry(entity) ?: return
+        if (entry.isExistsInDatabase) return
+        val mapping = mappings[entry.persister.entityName] ?: return
+        val state = entry.loadedState ?: return
         for (field in mapping.fields) {
             if (ExplicitCrdtInsert.owns(entity, field.id)) continue
-            check(field.member.get(entity) !is TrackedSet || field.trackedOrNull(entity) != null) {
-                "Поле ${field.member.name} содержит Set другой сущности."
-            }
-            if (field.trackedOrNull(entity) == null) field.attach(entity, initialSnapshot(field.read(entity)))
+            val values = field.insertValues(entity, state[field.index])
+            if (field.trackedOrNull(entity) == null) field.attach(entity, initialSnapshot(values))
+            state[field.index] = field.tracked(entity)
         }
     }
 
@@ -155,8 +165,8 @@ private class OrSetEvents(
     override fun onPreInsert(event: PreInsertEvent): Boolean {
         val mapping = mappings[event.persister.entityName] ?: return false
         for (field in mapping.fields.filterNot { ExplicitCrdtInsert.owns(event.entity, it.id) }) {
-            val values = field.read(event.entity)
-            field.tracked(event.entity).reset(initialSnapshot(values))
+            val values = field.insertValues(event.entity, event.state[field.index])
+            field.attach(event.entity, initialSnapshot(values))
             event.state[field.index] = values
         }
         return false
@@ -171,13 +181,16 @@ private class OrSetEvents(
         }
         if (automaticFields.isEmpty()) return
         event.session.jdbcCoordinator.executeBatch()
+        val loadedState = event.session.persistenceContextInternal.getEntry(event.entity)?.loadedState
         event.session.doWork { connection ->
             checkIdentity(connection, mapping)
             for (field in automaticFields) {
                 @Suppress("UNCHECKED_CAST")
                 val inserted = event.state[field.index] as Set<String>
                 val tracker = field.tracked(event.entity)
-                applyChanges(connection, mapping, entityId, field, tracker, initialSnapshot(inserted))
+                val projection = applyChanges(connection, mapping, entityId, field, tracker, initialSnapshot(inserted))
+                // Проекция уже сохранена. Следующий flush не должен считать её новой правкой.
+                loadedState?.set(field.index, projection)
             }
         }
     }

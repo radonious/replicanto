@@ -14,16 +14,6 @@ import java.util.function.BiConsumer
 import java.util.function.BiFunction
 import java.util.function.Function
 
-/** Устойчивый тип реплицируемой JPA-сущности и имена для повтора первой вставки. */
-@Target(AnnotationTarget.CLASS)
-@Retention(AnnotationRetention.RUNTIME)
-public annotation class ReplicatedEntity(public val type: String, public val table: String, public val primaryKeyConstraint: String)
-
-/** Устойчивый идентификатор поля OR-Set. */
-@Target(AnnotationTarget.FIELD, AnnotationTarget.PROPERTY_GETTER)
-@Retention(AnnotationRetention.RUNTIME)
-public annotation class ReplicatedOrSet(public val id: String)
-
 /** Описывает создание JPA-сущности и её устойчивые идентификаторы. Метаданные создания — объект JSON. */
 public class JpaReplicatedEntity<T : Any>(
     public val entityType: String,

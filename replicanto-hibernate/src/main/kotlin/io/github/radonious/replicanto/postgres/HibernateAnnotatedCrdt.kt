@@ -17,14 +17,6 @@ import java.lang.reflect.Field
 import java.lang.reflect.ParameterizedType
 import java.util.UUID
 
-/** Тип CRDT, с которым связывается поле сущности. */
-public enum class CrdtKind { LWW_REGISTER, PN_COUNTER, G_COUNTER, G_SET, REPLICATED_TEXT }
-
-/** Стабильный идентификатор и тип поля CRDT в JPA-маппинге с доступом через поля. */
-@Target(AnnotationTarget.FIELD)
-@Retention(AnnotationRetention.RUNTIME)
-public annotation class ReplicatedCrdt(public val id: String, public val kind: CrdtKind)
-
 /**
  * Выполняет явные команды типизированных полей и обмен полными снимками сущности.
  * Команды, экспорт и импорт выполняются внутри транзакции приложения.
@@ -187,3 +179,18 @@ private fun JsonObject.amount(): Long = (this["amount"] as? JsonPrimitive)?.take
 
 private fun JsonObject.integer(key: String): Int = (this[key] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
     ?: throw IllegalArgumentException("Требуется целое число $key.")
+
+private fun jsonObject(source: String, vararg fields: String, optionalFields: Set<String> = emptySet()): JsonObject {
+    val payload = Json.parseToJsonElement(source) as? JsonObject
+        ?: throw IllegalArgumentException("Ожидается объект JSON.")
+    require(payload.keys - optionalFields == fields.toSet()) { "Ожидаемые поля: ${fields.joinToString()}." }
+    return payload
+}
+
+private fun JsonObject.string(key: String): String =
+    (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
+        ?: throw IllegalArgumentException("Для поля $key нужна строка.")
+
+private fun parseUuid(source: String): UUID = UUID.fromString(source).also {
+    require(it.toString().equals(source, ignoreCase = true)) { "Некорректный UUID." }
+}

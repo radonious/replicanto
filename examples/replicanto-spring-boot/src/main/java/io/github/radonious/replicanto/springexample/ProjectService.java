@@ -46,6 +46,21 @@ class ProjectService {
     }
 
     @Transactional
+    public void createManaged(UUID id, String name, Set<String> initialLabels) {
+        var project = new Project(id, name);
+        project.editableLabels().addAll(initialLabels);
+        entityManager.persist(project);
+    }
+
+    @Transactional
+    public void editManagedLabels(UUID id, Set<String> add, Set<String> remove) {
+        var project = entityManager.find(Project.class, id);
+        if (project == null) throw new ReplicatedEntityNotFoundException("project", id);
+        project.editableLabels().removeAll(remove);
+        project.editableLabels().addAll(add);
+    }
+
+    @Transactional
     public CommandResult add(UUID id, UUID operationId, String label) {
         return adapter.add(labels, id, operationId, label);
     }

@@ -17,6 +17,8 @@ docker compose -f replicanto-postgres/compose.active-active.yaml up -d --wait
 sh replicanto/gradlew -p replicanto-spring-boot bootJar --max-workers=2
 ```
 
+Пример явно регистрирует `AutomaticOrSet` в Hibernate. Маршрут `POST /projects/managed` принимает `id`, `name` и начальный список `labels`. Маршрут `POST /projects/{id}/managed-labels` принимает наборы `add` и `remove`. Сервис меняет управляемый `Set` внутри транзакции, а адаптер сохраняет OR-Set. Для передачи используйте прежние маршруты снимков. Проверочный сценарий запускает этот путь рядом с явными командами. [Документация интеграции](https://radonious.github.io/replicanto/integrations/hibernate/)
+
 Запустите A и B в двух терминалах из той же папки. У каждого процесса свой контейнер PostgreSQL. Пример использует схему `spring_boot_demo` в обеих БД. Сохраняйте тот же ID при повторном запуске на той же БД.
 
 ```sh

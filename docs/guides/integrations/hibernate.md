@@ -54,9 +54,26 @@ docker compose -p replicanto-four-guide --profile four -f replicanto-postgres/co
 
 ## Регистрация поля по аннотациям
 
+### Автоматические изменения OR-Set
+
+Подключите модуль `replicanto-hibernate` и явно зарегистрируйте `AutomaticOrSet` для нужного `SessionFactory`. В Spring Boot это можно сделать через `HibernatePropertiesCustomizer`:
+
+```java
+properties.put("hibernate.integrator_provider",
+    (IntegratorProvider) () -> List.of(new AutomaticOrSet(replicaId)));
+```
+
+Для нового приложения подключите миграции из `classpath:db/replicanto`. В своей миграции создайте таблицу сущности и установите триггер `replicanto_register_entity` для её стабильного типа. Пример Spring Boot использует ранее выпущенные миграции из `classpath:db/migration`. Для проверки модуля через Maven выполните `publishReplicantoPublicationToVerificationRepository :replicanto-hibernate:publishHibernatePublicationToVerificationRepository` и добавьте репозиторий `build/verification-repository` в отдельную сборку приложения.
+
+Пометьте сущность `@ReplicatedEntity`, а изменяемое поле `Set<String>` — `@ReplicatedOrSet` и `@JdbcTypeCode(SqlTypes.JSON)`. Для автоматического пути используются JPA-доступ через поле, UUID-ключ и одна таблица без `@Version` и кэша второго уровня. В новой сущности набор можно заполнить до `persist()`. После загрузки изменяйте управляемое множество внутри транзакции через `add`, `remove`, массовые операции и итератор. Замена поля целиком и передача отсоединённой сущности через `merge()` завершаются ошибкой.
+
+При удалении адаптер запоминает наблюдавшиеся метки. При flush он под блокировкой объединяет операции с текущим снимком PostgreSQL и сохраняет снимок вместе с видимым набором. После rollback в базе остаётся прежнее состояние. Приложение отвечает за дедупликацию повторных бизнес-запросов. [Проверка двух узлов](https://github.com/radonious/replicanto/tree/main/examples/replicanto-spring-boot)
+
+### Явные CRDT-команды
+
 В Spring Boot-примере класс `Project` объявляет тип, таблицу и имя ограничения первичного ключа через `@ReplicatedEntity`. Поле `labels` объявляет стабильный ID через `@ReplicatedOrSet`. Дескриптор класса создаёт `JpaReplicatedEntity.fromAnnotations`, а `JpaOrSetField.fromAnnotatedStrings` связывает аннотированный JPA-атрибут `Set<String>` с чтением и обновлением поля. Приложение передаёт обработчики создания сущности при первой доставке. Стабильные ID сохраняются в снимках и журнале, поэтому при переименовании свойств оставляйте их прежними.
 
-Для собственного Spring Boot-приложения возьмите адаптер из исходного архива интеграций. Координата `io.github.radonious:replicanto` публикует ядро CRDT. Пример сборки адаптера находится в проекте `replicanto-postgres`.
+Для собственного Spring Boot-приложения возьмите модуль `replicanto-hibernate` из исходного архива интеграций. Координата `io.github.radonious:replicanto` публикует ядро CRDT.
 
 Включите в JPA-сканирование пакеты приложения и служебных сущностей адаптера. Например, в Spring Boot 4 для собственной сущности `Ticket` используйте:
 

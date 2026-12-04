@@ -8,6 +8,14 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import java.util.UUID
 
+public enum class CommandResult {
+    APPLIED,
+    ALREADY_APPLIED,
+}
+
+public class OperationMismatchException(operationId: UUID) :
+    IllegalArgumentException("Параметры команды с ID $operationId не совпадают с сохранёнными.")
+
 public class ReplicatedEntityNotFoundException(entityType: String, id: UUID) :
     IllegalArgumentException("Сущность $entityType/$id не найдена.")
 
@@ -68,7 +76,8 @@ public class HibernateOrSetAdapter(
             JpaCrdtSnapshot(snapshot.entityType, snapshot.entityId, snapshot.fieldId, snapshot.creationJson, snapshot.state),
         )
 
-    internal fun <T : Any, E> create(
+    /** Создаёт сущность с прикладными параметрами для проверки повтора операции. */
+    public fun <T : Any, E> create(
         field: JpaOrSetField<T, E>,
         entityId: UUID,
         operationId: UUID,
@@ -77,7 +86,8 @@ public class HibernateOrSetAdapter(
         params: JsonObject,
     ): CommandResult = adapter.create(field.crdt, entityId, operationId, creation, { it.add(initialElement) }, params)
 
-    internal fun <T : Any, E> change(
+    /** Применяет именованную прикладную команду и сохраняет её параметры для проверки повтора. */
+    public fun <T : Any, E> change(
         field: JpaOrSetField<T, E>,
         entityId: UUID,
         operationId: UUID,

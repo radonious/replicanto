@@ -1,5 +1,6 @@
 package io.github.radonious.replicanto.postgres
 
+import io.github.radonious.replicanto.OrSetSnapshot
 import jakarta.persistence.EntityManager
 import jakarta.persistence.FlushModeType
 import jakarta.persistence.LockModeType
@@ -166,9 +167,23 @@ internal class HibernateCrdtAdapter(
             field.merge(crdt, field.decode(state.snapshot))
         }
         mutate(crdt)
-        val snapshot = field.encode(field.snapshot(crdt))
+        val fullState = field.snapshot(crdt)
+        val snapshot = field.encode(fullState)
+        val automaticField = automaticField(entity, field.fieldId)
         field.write(entity, field.project(crdt))
         if (state == null) entityManager.persist(CrdtState(id, snapshot)) else state.snapshot = snapshot
+        if (automaticField != null) {
+            val (member, tracker) = automaticField
+            @Suppress("UNCHECKED_CAST")
+            tracker.reset(fullState as OrSetSnapshot<String>)
+            member.set(entity, tracker)
+            tracker.explicitWrite = true
+            try {
+                entityManager.flush()
+            } finally {
+                tracker.explicitWrite = false
+            }
+        }
     }
 
     private fun <T : Any, V, S, C> insert(
@@ -187,9 +202,11 @@ internal class HibernateCrdtAdapter(
         field.write(entity, field.project(crdt))
         // Первый flush отделяет прежние изменения контекста от вставки новой сущности.
         entityManager.flush()
-        entityManager.persist(entity)
         try {
-            entityManager.flush()
+            ExplicitCrdtInsert.during(entity, field.fieldId, field.snapshot(crdt)) {
+                entityManager.persist(entity)
+                entityManager.flush()
+            }
         } catch (failure: PersistenceException) {
             val conflict = generateSequence<Throwable>(failure) { it.cause }
                 .filterIsInstance<PSQLException>()
@@ -235,6 +252,12 @@ internal class HibernateCrdtAdapter(
         }
     }
 }
+
+private fun automaticField(entity: Any, id: String): Pair<java.lang.reflect.Field, TrackedSet>? =
+    generateSequence(entity.javaClass as Class<*>) { it.superclass }
+        .flatMap { it.declaredFields.asSequence() }
+        .filter { it.getAnnotation(ReplicatedOrSet::class.java)?.id == id && it.trySetAccessible() }
+        .firstNotNullOfOrNull { field -> (field.get(entity) as? TrackedSet)?.let { field to it } }
 
 internal fun parseCrdtCreation(source: String): JsonObject {
     val json = Json.parseToJsonElement(source) as? JsonObject

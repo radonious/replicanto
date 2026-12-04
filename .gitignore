@@ -2,6 +2,7 @@
 /.gradle/
 .kotlin/
 /build/
+/replicanto-hibernate/build/
 /examples/*/.gradle/
 /examples/*/build/
 /docs/hooks/__pycache__/

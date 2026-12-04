@@ -311,6 +311,22 @@ def verify_annotated_fields(ports):
     return path
 
 
+def verify_managed_labels(ports):
+    a, b = ports
+    project_id = str(uuid4())
+    path = f"/projects/{project_id}"
+    api(a, "POST", "/projects/managed", {"id": project_id, "name": "Managed", "labels": ["urgent"]}, expected=204)
+    deliver(b, path, snapshot(a, path))
+    api(a, "POST", f"{path}/managed-labels", {"add": [], "remove": ["urgent"]}, expected=204)
+    api(b, "POST", f"{path}/managed-labels", {"add": ["backend"], "remove": []}, expected=204)
+    deliver(a, path, snapshot(b, path))
+    deliver(b, path, snapshot(a, path))
+    for port in ports:
+        assert api(port, "GET", path)["labels"] == ["backend"]
+    assert snapshot(a, path) == snapshot(b, path)
+    print("Обычные методы Set на двух узлах сохранили независимую правку и удаление.")
+
+
 def main():
     assert DB_PORTS[0] != DB_PORTS[1], "Нужны разные порты PostgreSQL."
     servers = [sql(node, "select system_identifier from pg_control_system()") for node in (0, 1)]
@@ -341,6 +357,7 @@ def main():
         verify_first_delivery(ports[1])
         verify_local_write_and_import(ports[0])
         path = verify_annotated_fields(ports)
+        verify_managed_labels(ports)
         processes[0].terminate()
         processes[0].wait(timeout=10)
         restart_log = logs / "A-restarted.log"

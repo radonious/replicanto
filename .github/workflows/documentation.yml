@@ -50,7 +50,7 @@ jobs:
           }
           trap 'compose down -v' EXIT
           compose up -d --wait
-          sh replicanto/gradlew --no-daemon -p replicanto-spring-boot bootJar --max-workers=2
+          sh replicanto/gradlew --no-daemon -p replicanto-spring-boot test bootJar --max-workers=2
           python3 replicanto-spring-boot/bin/verify-stand.py
           REPLICANTO_JDBC_URL=jdbc:postgresql://127.0.0.1:55433/replicanto \
             sh replicanto/gradlew --no-daemon -p replicanto-postgres test activeActiveTest fourReplicaTest --max-workers=2

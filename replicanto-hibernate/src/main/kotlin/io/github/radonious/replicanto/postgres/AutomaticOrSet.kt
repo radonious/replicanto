@@ -15,6 +15,9 @@ import org.hibernate.event.spi.FlushEntityEventListener
 import org.hibernate.event.spi.MergeContext
 import org.hibernate.event.spi.MergeEvent
 import org.hibernate.event.spi.MergeEventListener
+import org.hibernate.event.spi.PersistContext
+import org.hibernate.event.spi.PersistEvent
+import org.hibernate.event.spi.PersistEventListener
 import org.hibernate.event.spi.PostInsertEvent
 import org.hibernate.event.spi.PostInsertEventListener
 import org.hibernate.event.spi.PostLoadEvent
@@ -42,7 +45,8 @@ public class AutomaticOrSet(private val replicaId: String) : Integrator {
     }
 
     override fun integrate(metadata: Metadata, bootstrapContext: BootstrapContext, sessionFactory: SessionFactoryImplementor) {
-        val defaultSchema = sessionFactory.properties["hibernate.default_schema"]?.toString()
+        val sqlContext = sessionFactory.sqlStringGenerationContext
+        val dialect = sqlContext.dialect
         val mappings = metadata.entityBindings.mapNotNull { binding ->
             val entity = binding.mappedClass ?: return@mapNotNull null
             val fields = binding.propertyClosure.mapIndexedNotNull { index, property ->
@@ -58,7 +62,7 @@ public class AutomaticOrSet(private val replicaId: String) : Integrator {
                     "Ожидается изменяемое JSONB-поле Set<String> для ${entity.name}.${field.name}."
                 }
                 require(set.id.isNotBlank()) { "ID CRDT-поля не должен быть пустым." }
-                ReplicatedSetField(set.id, field, index, quote(property.columns.single().name))
+                ReplicatedSetField(set.id, field, index, property.columns.single().getQuotedName(dialect))
             }
             if (fields.isEmpty()) return@mapNotNull null
             val annotation = requireNotNull(entity.getAnnotation(ReplicatedEntity::class.java)) {
@@ -71,9 +75,12 @@ public class AutomaticOrSet(private val replicaId: String) : Integrator {
                 "Автоматический OR-Set требует UUID-ключ и одну таблицу без @Version и кэша второго уровня: ${entity.name}."
             }
             require(fields.map { it.id }.toSet().size == fields.size) { "Повторяется ID CRDT-поля в ${entity.name}." }
-            val schema = binding.table.schema ?: defaultSchema
+            // Обычный Hibernate UPDATE иначе отправляет и неизменённые поля устаревшей сущности.
+            binding.setDynamicUpdate(true)
+            val schema = (binding.table.schemaIdentifier ?: sqlContext.defaultSchema)?.render(dialect)
             binding.entityName to ReplicatedSetEntity(
-                entity, annotation.type, qualified(schema, binding.table.name), quote(binding.identifier.columns.single().name),
+                entity, annotation.type, sqlContext.format(binding.table.qualifiedTableName),
+                binding.identifier.columns.single().getQuotedName(dialect),
                 qualified(schema, "replicanto_crdt_state"), qualified(schema, "replicanto_replica_identity"), fields,
             )
         }.toMap()
@@ -82,6 +89,8 @@ public class AutomaticOrSet(private val replicaId: String) : Integrator {
         }
         val listener = OrSetEvents(replicaId, mappings)
         val registry = sessionFactory.eventListenerRegistry
+        registry.appendListeners(EventType.PERSIST, listener)
+        registry.appendListeners(EventType.PERSIST_ONFLUSH, listener)
         registry.appendListeners(EventType.PRE_INSERT, listener)
         registry.appendListeners(EventType.POST_INSERT, listener)
         registry.appendListeners(EventType.POST_LOAD, listener)
@@ -91,8 +100,7 @@ public class AutomaticOrSet(private val replicaId: String) : Integrator {
     }
 }
 
-private fun quote(identifier: String): String = "\"${identifier.replace("\"", "\"\"")}\""
-private fun qualified(schema: String?, table: String): String = listOfNotNull(schema, table).joinToString(".", transform = ::quote)
+private fun qualified(schema: String?, table: String): String = listOfNotNull(schema, table).joinToString(".")
 
 private data class ReplicatedSetEntity(
     val entityClass: Class<*>, val type: String, val table: String, val key: String, val states: String,
@@ -105,24 +113,61 @@ private data class ReplicatedSetField(val id: String, val member: Field, val ind
         return source.map { it as? String ?: error("Поле ${member.name} должно содержать строки.") }.toSet()
     }
 
-    fun tracked(entity: Any): TrackedSet = member.get(entity) as? TrackedSet
+    fun trackedOrNull(entity: Any): TrackedSet? = (member.get(entity) as? TrackedSet)
+        ?.takeIf { it.belongsTo(entity, member) }
+
+    fun tracked(entity: Any): TrackedSet = trackedOrNull(entity)
         ?: error("Заменять аннотированное поле ${member.name} целиком нельзя. Используйте методы Set.")
 
+    fun insertValues(entity: Any, previous: Any?): Set<String> {
+        val tracker = trackedOrNull(entity)
+        check(previous !is TrackedSet || previous === tracker) {
+            "Заменять аннотированное поле ${member.name} целиком нельзя. Используйте методы Set."
+        }
+        check(member.get(entity) !is TrackedSet || tracker != null) {
+            "Поле ${member.name} содержит Set другого владельца."
+        }
+        return read(entity)
+    }
+
     fun attach(entity: Any, snapshot: OrSetSnapshot<String>) {
-        member.set(entity, TrackedSet(snapshot))
+        val existing = trackedOrNull(entity)
+        if (existing == null) member.set(entity, TrackedSet(entity, member, snapshot))
+        else existing.reset(snapshot)
     }
 }
 
 private class OrSetEvents(
     private val replicaId: String, private val mappings: Map<String, ReplicatedSetEntity>,
-) : PreInsertEventListener, PostInsertEventListener, PostLoadEventListener, FlushEntityEventListener,
+) : PersistEventListener, PreInsertEventListener, PostInsertEventListener, PostLoadEventListener, FlushEntityEventListener,
     PreUpdateEventListener, MergeEventListener {
     private val json = OrSetSnapshotJson.forStrings()
 
+    override fun onPersist(event: PersistEvent) {
+        val entity = event.`object`
+        val entry = event.session.persistenceContextInternal.getEntry(entity) ?: return
+        if (entry.isExistsInDatabase) return
+        val mapping = mappings[entry.persister.entityName] ?: return
+        val state = entry.loadedState ?: return
+        for (field in mapping.fields) {
+            if (ExplicitCrdtInsert.owns(entity, field.id)) continue
+            val values = field.insertValues(entity, state[field.index])
+            if (field.trackedOrNull(entity) == null) field.attach(entity, initialSnapshot(values))
+            state[field.index] = field.tracked(entity)
+        }
+    }
+
+    override fun onPersist(event: PersistEvent, createdAlready: PersistContext) = onPersist(event)
+
+    private fun initialSnapshot(values: Set<String>): OrSetSnapshot<String> =
+        OrSet<String>(replicaId).apply { values.sorted().forEach(::add) }.snapshot()
+
     override fun onPreInsert(event: PreInsertEvent): Boolean {
         val mapping = mappings[event.persister.entityName] ?: return false
-        mapping.fields.filterNot { ExplicitCrdtInsert.owns(event.entity, it.id) }.forEach {
-            event.state[it.index] = it.read(event.entity)
+        for (field in mapping.fields.filterNot { ExplicitCrdtInsert.owns(event.entity, it.id) }) {
+            val values = field.insertValues(event.entity, event.state[field.index])
+            field.attach(event.entity, initialSnapshot(values))
+            event.state[field.index] = values
         }
         return false
     }
@@ -136,14 +181,16 @@ private class OrSetEvents(
         }
         if (automaticFields.isEmpty()) return
         event.session.jdbcCoordinator.executeBatch()
+        val loadedState = event.session.persistenceContextInternal.getEntry(event.entity)?.loadedState
         event.session.doWork { connection ->
             checkIdentity(connection, mapping)
             for (field in automaticFields) {
-                val crdt = OrSet<String>(replicaId)
-                field.read(event.entity).sorted().forEach(crdt::add)
-                val snapshot = crdt.snapshot()
-                writeSnapshot(connection, mapping, entityId, field, snapshot)
-                field.attach(event.entity, snapshot)
+                @Suppress("UNCHECKED_CAST")
+                val inserted = event.state[field.index] as Set<String>
+                val tracker = field.tracked(event.entity)
+                val projection = applyChanges(connection, mapping, entityId, field, tracker, initialSnapshot(inserted))
+                // Проекция уже сохранена. Следующий flush не должен считать её новой правкой.
+                loadedState?.set(field.index, projection)
             }
         }
     }
@@ -170,21 +217,8 @@ private class OrSetEvents(
             for (field in changes) {
                 val set = field.tracked(event.entity)
                 val current = readOrEmpty(connection, mapping, id, field, event.entity, allowPending = true)
-                val crdt = OrSet<String>(replicaId).apply { merge(current) }
-                set.applyTo(crdt)
-                val snapshot = crdt.snapshot()
-                writeSnapshot(connection, mapping, id, field, snapshot)
-                // AUTO_FLUSH может отказаться от ORM-обновления для запроса к другой таблице.
-                // Проекция и снимок записываются вместе и в этом случае.
-                if (visible(current) != crdt.read()) {
-                    val projection = encodeProjection(crdt.read())
-                    connection.prepareStatement("update ${mapping.table} set ${field.column} = cast(? as jsonb) where ${mapping.key} = ?").use {
-                        it.setString(1, projection)
-                        it.setObject(2, id)
-                        check(it.executeUpdate() == 1)
-                    }
-                }
-                set.reset(snapshot)
+                // Даже если AUTO_FLUSH не запустит ORM UPDATE, проекция сохраняется вместе со снимком.
+                applyChanges(connection, mapping, id, field, set, current)
             }
         }
     }
@@ -197,9 +231,15 @@ private class OrSetEvents(
             val id = event.id as UUID
             lock(connection, mapping, id)
             for (field in fields) {
-                val snapshot = readOrEmpty(connection, mapping, id, field, event.entity)
-                field.tracked(event.entity).reset(snapshot)
-                event.state[field.index] = field.read(event.entity)
+                val tracker = field.tracked(event.entity)
+                val snapshot = readOrEmpty(connection, mapping, id, field, event.entity, allowPending = tracker.hasChanges)
+                if (tracker.hasChanges) {
+                    checkIdentity(connection, mapping)
+                    event.state[field.index] = applyChanges(connection, mapping, id, field, tracker, snapshot)
+                } else {
+                    tracker.reset(snapshot)
+                    event.state[field.index] = field.read(event.entity)
+                }
             }
         }
         return false
@@ -213,6 +253,26 @@ private class OrSetEvents(
     }
 
     override fun onMerge(event: MergeEvent, copiedAlready: MergeContext) = onMerge(event)
+
+    private fun applyChanges(
+        connection: Connection, mapping: ReplicatedSetEntity, id: UUID, field: ReplicatedSetField,
+        tracker: TrackedSet, current: OrSetSnapshot<String>,
+    ): Set<String> {
+        val crdt = OrSet<String>(replicaId).apply { merge(current) }
+        tracker.applyTo(crdt)
+        val snapshot = crdt.snapshot()
+        val projection = crdt.read()
+        writeSnapshot(connection, mapping, id, field, snapshot)
+        if (visible(current) != projection) {
+            connection.prepareStatement("update ${mapping.table} set ${field.column} = cast(? as jsonb) where ${mapping.key} = ?").use {
+                it.setString(1, encodeProjection(projection))
+                it.setObject(2, id)
+                check(it.executeUpdate() == 1)
+            }
+        }
+        tracker.reset(snapshot)
+        return projection
+    }
 
     private fun lock(connection: Connection, mapping: ReplicatedSetEntity, id: UUID) {
         connection.prepareStatement("select 1 from ${mapping.table} where ${mapping.key} = ? for update").use {

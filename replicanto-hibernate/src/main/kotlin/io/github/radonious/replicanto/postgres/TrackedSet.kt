@@ -5,7 +5,10 @@ import io.github.radonious.replicanto.OrSetDelta
 import io.github.radonious.replicanto.OrSetSnapshot
 import io.github.radonious.replicanto.OrSetTag
 
-internal class TrackedSet(snapshot: OrSetSnapshot<String>) : AbstractMutableSet<String>() {
+internal class TrackedSet(
+    private val owner: Any, private val field: java.lang.reflect.Field, snapshot: OrSetSnapshot<String>,
+) : AbstractMutableSet<String>() {
+    fun belongsTo(entity: Any, member: java.lang.reflect.Field): Boolean = owner === entity && field == member
     private val values = linkedSetOf<String>()
     private var observed = emptyMap<String, List<OrSetTag>>()
     private val additions = linkedSetOf<String>()

@@ -69,6 +69,10 @@ public class Project {
         return Set.copyOf(labels);
     }
 
+    Set<String> editableLabels() {
+        return labels;
+    }
+
     void replaceLabels(Set<String> visible) {
         labels = new LinkedHashSet<>(visible);
     }

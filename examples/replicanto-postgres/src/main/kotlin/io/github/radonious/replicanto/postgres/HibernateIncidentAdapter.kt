@@ -17,7 +17,7 @@ public class TeamNotFoundException(teamId: UUID) : IllegalArgumentException("К�
 public class TeamInsertRaceException internal constructor(cause: Throwable) :
     PersistenceException("Другая транзакция уже создала строку команды.", cause)
 
-/** Сохраняет публичные операции декабрьской модели Team поверх общего адаптера. */
+/** Выполняет команды и обмен снимками для Team через общий адаптер OR-Set. */
 public class HibernateIncidentAdapter(
     private val entityManager: EntityManager,
     replicaId: String,

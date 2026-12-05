@@ -6,6 +6,28 @@ import kotlin.test.assertFailsWith
 
 class OfflineTextSessionTest {
     @Test
+    fun mergesIndependentEditsToASharedNote() {
+        val original = "Взять ключи.\nЗакрыть окно."
+        val server = OfflineTextSession("server", null) {}
+        val anna = OfflineTextSession("anna", null) {}
+        val maxim = OfflineTextSession("maxim", null) {}
+        server.insert(0, original)
+        anna.receive(server.snapshot())
+        maxim.receive(server.snapshot())
+
+        anna.insert(0, "Зарядить телефон.\n")
+        maxim.insert(original.length, "\nВынести мусор.")
+
+        server.receive(anna.snapshot())
+        server.receive(maxim.snapshot())
+        anna.receive(server.snapshot())
+        maxim.receive(server.snapshot())
+        val expected = "Зарядить телефон.\n$original\nВынести мусор."
+        assertEquals(expected, anna.read())
+        assertEquals(expected, maxim.read())
+    }
+
+    @Test
     fun restoresOfflineChangesBeforeExchangeAndMergesThreeClients() {
         var saved: String? = null
         val server = OfflineTextSession("server", null) {}

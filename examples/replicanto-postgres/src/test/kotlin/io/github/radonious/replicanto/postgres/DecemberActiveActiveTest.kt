@@ -32,9 +32,9 @@ class DecemberActiveActiveTest {
     private val firstClose = UUID(0, 102)
     private val activate = UUID(0, 103)
     private val secondClose = UUID(0, 104)
-    private val createCommand = StoredCommand(create, teamId, "create", json("""{"name":"$TEAM_NAME","incidentId":"I42"}"""))
-    private val closeA = StoredCommand(firstClose, teamId, "close", json("""{"incidentId":"I42"}"""))
-    private val activateB = StoredCommand(activate, teamId, "activate", json("""{"incidentId":"I42"}"""))
+    private val createCommand = StoredCommand(create, teamId, "create", json("""{"name":"$TEAM_NAME","incidentId":"email-outage"}"""))
+    private val closeA = StoredCommand(firstClose, teamId, "close", json("""{"incidentId":"email-outage"}"""))
+    private val activateB = StoredCommand(activate, teamId, "activate", json("""{"incidentId":"email-outage"}"""))
     private val secondCloseA = closeA.copy(id = secondClose)
 
     @Test
@@ -45,10 +45,10 @@ class DecemberActiveActiveTest {
             val a = stand.a
             val b = stand.b
             val report = mutableListOf<String>()
-            val initial = Expected(setOf(a1), emptySet(), setOf("I42"))
+            val initial = Expected(setOf(a1), emptySet(), setOf("email-outage"))
             val closed = Expected(setOf(a1), setOf(a1), emptySet())
-            val reactivated = Expected(setOf(a1, b1), emptySet(), setOf("I42"))
-            val merged = Expected(setOf(a1, b1), setOf(a1), setOf("I42"))
+            val reactivated = Expected(setOf(a1, b1), emptySet(), setOf("email-outage"))
+            val merged = Expected(setOf(a1, b1), setOf(a1), setOf("email-outage"))
             val removed = Expected(setOf(a1, b1), setOf(a1, b1), emptySet())
             var aJournal = emptySet<StoredCommand>()
             var bJournal = emptySet<StoredCommand>()
@@ -144,7 +144,7 @@ class DecemberActiveActiveTest {
                 appendLine("Реплики A и B работали в отдельных кластерах PostgreSQL ${a.db.version()} и ${b.db.version()}.")
                 appendLine("JVM — ${System.getProperty("java.vendor")} ${System.getProperty("java.runtime.version")}.")
                 appendLine("UUID команды — `$teamId`. Название — «$TEAM_NAME».")
-                appendLine("Метки A:1 и B:1 относятся к I42. Размер — полный HTTP-снимок команды в байтах UTF-8.")
+                appendLine("Метки A:1 и B:1 относятся к email-outage. Размер — полный HTTP-снимок команды в байтах UTF-8.")
                 appendLine()
                 appendLine("| Шаг | Реплика | Строки команды / снимка | Видимые | Добавления | Удаления | Локальные команды | Байт |")
                 appendLine("| --- | --- | ---: | --- | --- | --- | --- | ---: |")
@@ -168,7 +168,7 @@ class DecemberActiveActiveTest {
             a.request("POST", "/sync/run", expect = 503)
             assertTrue(json(a.request("POST", "/sync/resume"))["automatic"].toString().toBooleanStrict())
             b.start()
-            eventually(Duration.ofSeconds(12)) { b.db.state().teams.singleOrNull()?.activeIncidents == setOf("I42") }
+            eventually(Duration.ofSeconds(12)) { b.db.state().teams.singleOrNull()?.activeIncidents == setOf("email-outage") }
             assertFalse(json(a.request("POST", "/sync/pause"))["automatic"].toString().toBooleanStrict())
             assertFalse(b.automatic())
 
@@ -254,7 +254,7 @@ class DecemberActiveActiveTest {
                             "removedTags":[{"replicaId":"C","counter":1}]
                         """.trim()), 400)
                         b.request("PUT", "/teams/$teamId/snapshot", first.replace("\"team\"", "\"wrong\""), 400)
-                        b.request("PUT", "/teams/$teamId/snapshot", first.replace("I42", "I\\u000042"), 400)
+                        b.request("PUT", "/teams/$teamId/snapshot", first.replace("email-outage", "email\\u0000-outage"), 400)
                         b.request("PUT", "/teams/$teamId/snapshot", "{", 400)
                         b.request("PUT", "/teams/${UUID(0, 999)}/snapshot", first, 400)
                         assertEquals(unchangedA, a.db.state())
@@ -312,7 +312,7 @@ class DecemberActiveActiveTest {
                     stand.start()
                     a.createTeam(create)
                     a.request("POST", "/teams",
-                        """{"id":"$second","operationId":"${UUID(0, 871)}","name":"Second","incidentId":"I42"}""")
+                        """{"id":"$second","operationId":"${UUID(0, 871)}","name":"Second","incidentId":"email-outage"}""")
                     blockSecond.set(true)
                     a.request("POST", "/sync/run", expect = 503)
                     val acknowledgedFirst = checkNotNull(previousAck.get()).toLong()
@@ -327,14 +327,14 @@ class DecemberActiveActiveTest {
                     replayOld.set(true)
                     a.request("POST", "/sync/run", expect = 503)
                     assertEquals(mapOf(teamId to acknowledgedFirst), a.db.acknowledgements())
-                    assertEquals(setOf("I42"), b.view().activeIncidents)
+                    assertEquals(setOf("email-outage"), b.view().activeIncidents)
                     b.request("GET", "/teams/$second", expect = 404)
 
                     replayOld.set(false)
                     blockSecond.set(false)
                     a.request("POST", "/sync/run")
                     assertEquals(emptySet(), b.view().activeIncidents)
-                    assertEquals(setOf("I42", "I77"), b.db.state().teams.single { it.teamId == second }.activeIncidents)
+                    assertEquals(setOf("email-outage", "I77"), b.db.state().teams.single { it.teamId == second }.activeIncidents)
                     assertTrue(a.db.acknowledgements().getValue(teamId) > acknowledgedFirst)
                     assertEquals(setOf(teamId, second), a.db.acknowledgements().keys)
                     assertEquals(a.db.state().snapshots.toSet(), b.db.state().snapshots.toSet())
@@ -384,7 +384,7 @@ class DecemberActiveActiveTest {
             return "| $step | $id | 0 / 0 | — | — | — | 0 | — |"
         }
         val view = TeamView(teamId, TEAM_NAME, expected.visible)
-        val snapshot = OrSetSnapshot(expected.additions.map { OrSetAddition("I42", it) }.toSet(), expected.removed)
+        val snapshot = OrSetSnapshot(expected.additions.map { OrSetAddition("email-outage", it) }.toSet(), expected.removed)
         assertEquals(view, view(), "$id, шаг $step, HTTP")
         assertEquals(listOf(view), stored.teams, "$id, шаг $step, team")
         assertEquals(listOf(StoredSnapshot("team", teamId, "active_incidents", snapshot)), stored.snapshots,
@@ -408,11 +408,11 @@ class DecemberActiveActiveTest {
     }
 
     private fun createPayload(operationId: UUID, name: String = TEAM_NAME): String =
-        """{"id":"$teamId","operationId":"$operationId","name":"$name","incidentId":"I42"}"""
+        """{"id":"$teamId","operationId":"$operationId","name":"$name","incidentId":"email-outage"}"""
 
     private fun ActiveActiveStand.ReplicaNode.incident(action: String, operationId: UUID, expected: String = "APPLIED") {
         assertEquals(expected, json(request("POST", "/teams/$teamId/$action",
-            """{"operationId":"$operationId","incidentId":"I42"}""")).string("result"))
+            """{"operationId":"$operationId","incidentId":"email-outage"}""")).string("result"))
     }
 
     private fun ActiveActiveStand.ReplicaNode.sendCycle() {

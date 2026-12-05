@@ -13,7 +13,7 @@
 ```json
 {
   "version": 1,
-  "additions": [{"element": "I42", "tag": {"replicaId": "A", "counter": 1}}],
+  "additions": [{"element": "milk", "tag": {"replicaId": "A", "counter": 1}}],
   "removedTags": [{"replicaId": "A", "counter": 1}]
 }
 ```

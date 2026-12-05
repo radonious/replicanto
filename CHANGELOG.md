@@ -1,6 +1,6 @@
 # История изменений
 
-## 0.1.1 — кандидат
+## 0.1.1 — в разработке
 
 - Добавлена проверка одной офлайн-заметки через Desktop, Android Emulator и iPhone Simulator с общим PostgreSQL. [PR #18](https://github.com/radonious/replicanto/pull/18)
 - Добавлен воспроизводимый бенчмарк полного и дельта-обмена OR-Set на четырёх репликах. Результаты каждого прогона сохраняются в CSV. [PR #27](https://github.com/radonious/replicanto/pull/27)

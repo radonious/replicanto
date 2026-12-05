@@ -16,8 +16,8 @@ class FourReplicaTest {
     private val evidence = Path.of(System.getProperty("replicanto.test.evidence"))
     private val a1 = OrSetTag("A", 1)
     private val d1 = OrSetTag("D", 1)
-    private val first = OrSetSnapshot(setOf(OrSetAddition("I42", a1)), emptySet())
-    private val concurrent = first.copy(additions = first.additions + OrSetAddition("I42", d1))
+    private val first = OrSetSnapshot(setOf(OrSetAddition("email-outage", a1)), emptySet())
+    private val concurrent = first.copy(additions = first.additions + OrSetAddition("email-outage", d1))
 
     @Test
     fun forwardsAcrossTheChainAndConvergesAfterPartition() {
@@ -51,14 +51,14 @@ class FourReplicaTest {
             }
 
             a.request("POST", "/teams",
-                """{"id":"$teamId","operationId":"$create","name":"$TEAM_NAME","incidentId":"I42"}""")
+                """{"id":"$teamId","operationId":"$create","name":"$TEAM_NAME","incidentId":"email-outage"}""")
             a.cycle(1)
             c.request("GET", "/teams/$teamId", expect = 404)
             d.request("GET", "/teams/$teamId", expect = 404)
             b.cycle(2)
             d.request("GET", "/teams/$teamId", expect = 404)
             c.cycle(2)
-            checkpoint("Доставка из A в D", stand.nodes, setOf("I42"), first)
+            checkpoint("Доставка из A в D", stand.nodes, setOf("email-outage"), first)
 
             b.linkTo(c, false)
             c.linkTo(b, false)
@@ -69,7 +69,7 @@ class FourReplicaTest {
             b.cycle(1)
             c.cycle(1)
             checkpoint("Разрыв связи, часть A–B", listOf(a, b), emptySet(), first.copy(removedTags = setOf(a1)))
-            checkpoint("Разрыв связи, часть C–D", listOf(c, d), setOf("I42"), concurrent)
+            checkpoint("Разрыв связи, часть C–D", listOf(c, d), setOf("email-outage"), concurrent)
 
             b.linkTo(c, true)
             c.linkTo(b, true)
@@ -77,7 +77,7 @@ class FourReplicaTest {
             c.cycle(2)
             b.cycle(2)
             val merged = concurrent.copy(removedTags = setOf(a1))
-            checkpoint("После восстановления связи", stand.nodes, setOf("I42"), merged)
+            checkpoint("После восстановления связи", stand.nodes, setOf("email-outage"), merged)
             val old = a.export()
 
             a.incident("close", secondClose)
@@ -117,7 +117,7 @@ class FourReplicaTest {
             stand.start()
             val (a, b, c, d) = stand.nodes
             a.request("POST", "/teams",
-                """{"id":"$teamId","operationId":"${UUID(0, 501)}","name":"$TEAM_NAME","incidentId":"I42"}""")
+                """{"id":"$teamId","operationId":"${UUID(0, 501)}","name":"$TEAM_NAME","incidentId":"email-outage"}""")
             a.cycle(1)
             b.cycle(2)
             c.cycle(2)
@@ -134,7 +134,7 @@ class FourReplicaTest {
             a.cycle(1)
             d.cycle(1)
             assertEquals(emptySet(), b.view().activeIncidents)
-            assertEquals(setOf("I42"), c.view().activeIncidents)
+            assertEquals(setOf("email-outage"), c.view().activeIncidents)
             if (delta) b.db.forgetReceipts()
             val before = stand.nodes.map { it.metrics() }
             val start = System.nanoTime()
@@ -184,12 +184,12 @@ class FourReplicaTest {
             val (a, b, c, d) = stand.nodes
             a.stop()
             b.request("POST", "/teams",
-                """{"id":"$teamId","operationId":"${UUID(0, 405)}","name":"$TEAM_NAME","incidentId":"I42"}""")
+                """{"id":"$teamId","operationId":"${UUID(0, 405)}","name":"$TEAM_NAME","incidentId":"email-outage"}""")
             b.request("POST", "/sync/run", expect = 503)
-            assertEquals(setOf("I42"), c.view().activeIncidents)
+            assertEquals(setOf("email-outage"), c.view().activeIncidents)
             d.request("GET", "/teams/$teamId", expect = 404)
             c.cycle(2)
-            assertEquals(setOf("I42"), d.view().activeIncidents)
+            assertEquals(setOf("email-outage"), d.view().activeIncidents)
         }
     }
 
@@ -203,7 +203,7 @@ class FourReplicaTest {
 
     private fun ActiveActiveStand.ReplicaNode.incident(command: String, operationId: UUID) {
         val response = request("POST", "/teams/$teamId/$command",
-            """{"operationId":"$operationId","incidentId":"I42"}""")
+            """{"operationId":"$operationId","incidentId":"email-outage"}""")
         assertEquals("APPLIED", json(response).string("result"), id)
     }
 

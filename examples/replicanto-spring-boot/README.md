@@ -50,7 +50,7 @@ second_close=$(uuidgen)
 snapshots=$(mktemp -d)
 
 curl -fsS -H 'Content-Type: application/json' \
-  -d "{\"id\":\"$team\",\"operationId\":\"$create\",\"name\":\"Дежурная команда\",\"incidentId\":\"I42\"}" \
+  -d "{\"id\":\"$team\",\"operationId\":\"$create\",\"name\":\"Дежурная команда\",\"incidentId\":\"email-outage\"}" \
   "$a/teams"
 curl -fsS "$a/teams/$team/snapshot" -o "$snapshots/first.json"
 for attempt in 1 2; do
@@ -59,12 +59,12 @@ for attempt in 1 2; do
 done
 ```
 
-Закройте инцидент на A, а на B активируйте его повторно, пока снимки не передаются. После обмена A снова показывает `I42`, потому что активация B получила новую метку.
+Закройте инцидент на A, а на B активируйте его повторно, пока снимки не передаются. После обмена A снова показывает `email-outage`, потому что активация B получила новую метку.
 
 ```sh
 command() {
   curl -fsS -H 'Content-Type: application/json' \
-    -d "{\"operationId\":\"$3\",\"incidentId\":\"I42\"}" "$1/teams/$team/$2"
+    -d "{\"operationId\":\"$3\",\"incidentId\":\"email-outage\"}" "$1/teams/$team/$2"
 }
 deliver() {
   curl -fsS -X PUT -H 'Content-Type: application/json' \
@@ -114,6 +114,8 @@ curl -fsS "$b/teams/$team"
 sh replicanto/gradlew -p replicanto-spring-boot bootJar --max-workers=2
 python3 replicanto-spring-boot/bin/verify-stand.py
 ```
+
+В сценарии списка покупок обе реплики стартуют с молоком. Одна вычёркивает молоко, другая добавляет яблоки. После обмена поле `labels` на обоих узлах равно `["apples"]`.
 
 Сценарий принимает прежний снимок `Team` и создаёт `Project` с таким же UUID. Затем проверяет слияние, повтор старого снимка, отказ при конфликте ID операции, откат при сбое записи журнала, гонку двух первых доставок и пересечение локальной записи с входящим снимком. Через `psql` проверки сверяют JSONB и журнал с ответами двух HTTP API.
 

@@ -55,5 +55,15 @@ publishing {
             name = "Verification"
             url = uri(rootProject.layout.buildDirectory.dir("verification-repository"))
         }
+        providers.gradleProperty("replicantoPackagesRepository").orNull?.let { repositoryPath ->
+            maven {
+                name = "GitHubPackages"
+                url = uri("https://maven.pkg.github.com/$repositoryPath")
+                credentials {
+                    username = providers.environmentVariable("GITHUB_ACTOR").orNull
+                    password = providers.environmentVariable("GITHUB_TOKEN").orNull
+                }
+            }
+        }
     }
 }

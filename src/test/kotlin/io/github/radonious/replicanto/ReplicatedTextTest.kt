@@ -6,6 +6,47 @@ import kotlin.test.assertFailsWith
 
 class ReplicatedTextTest {
     @Test
+    fun replacesAnEmojiAndKeepsAConcurrentAppend() {
+        val a = ReplicatedText("A").apply { insert(0, "а🌍б") }
+        val b = ReplicatedText("B").apply { merge(a.snapshot()) }
+        a.replace(1, 2, "X")
+        b.insert(3, "!")
+        val fromA = a.snapshot()
+        a.merge(b.snapshot())
+        b.merge(fromA)
+        a.merge(fromA)
+        assertEquals("аXб!", a.read())
+        assertEquals(a.snapshot(), b.snapshot())
+    }
+
+    @Test
+    fun replacementAndConcurrentInsertionAtTheSameAnchorHaveStableOrder() {
+        val a = ReplicatedText("A").apply { insert(0, "а🌍б") }
+        val b = ReplicatedText("B").apply { merge(a.snapshot()) }
+        a.replace(1, 2, "X")
+        b.insert(1, "Y")
+        val fromA = a.snapshot()
+        a.merge(b.snapshot())
+        b.merge(fromA)
+        assertEquals("аYXб", a.read())
+        assertEquals(a.snapshot(), b.snapshot())
+    }
+
+    @Test
+    fun invalidReplacementLeavesTheSnapshotUnchanged() {
+        val text = ReplicatedText("A").apply { insert(0, "ab") }
+        val before = text.snapshot()
+        assertFailsWith<IllegalArgumentException> { text.replace(0, 3, "c") }
+        assertFailsWith<IllegalArgumentException> { text.replace(0, 1, "\uD800") }
+        assertEquals(before, text.snapshot())
+
+        text.merge(ReplicatedTextSnapshot(setOf(TextEntry(TextId(Long.MAX_VALUE, "B"), null, "c")), emptySet()))
+        val exhausted = text.snapshot()
+        assertFailsWith<IllegalStateException> { text.replace(0, 1, "d") }
+        assertEquals(exhausted, text.snapshot())
+    }
+
+    @Test
     fun concurrentInsertAndDeleteConvergeAcrossThreeReplicas() {
         val codec = CrdtSnapshotJson.text()
         val a = ReplicatedText("A").apply { insert(0, "а🌍б") }

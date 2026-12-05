@@ -330,6 +330,7 @@ public final class io/github/radonious/replicanto/ReplicatedText {
 	public final fun merge (Lio/github/radonious/replicanto/ReplicatedTextSnapshot;)V
 	public final fun read ()Ljava/lang/String;
 	public final fun remove (II)V
+	public final fun replace (IILjava/lang/String;)V
 	public final fun snapshot ()Lio/github/radonious/replicanto/ReplicatedTextSnapshot;
 }
 

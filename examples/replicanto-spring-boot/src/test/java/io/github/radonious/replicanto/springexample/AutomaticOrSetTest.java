@@ -5,17 +5,23 @@ import io.github.radonious.replicanto.OrSetTag;
 import io.github.radonious.replicanto.OrSet;
 import io.github.radonious.replicanto.postgres.AutomaticOrSet;
 import io.github.radonious.replicanto.postgres.CrdtState;
+import io.github.radonious.replicanto.postgres.CommandResult;
+import io.github.radonious.replicanto.postgres.OperationMismatchException;
 import io.github.radonious.replicanto.postgres.HibernateOrSetAdapter;
 import io.github.radonious.replicanto.postgres.JpaOrSetField;
 import io.github.radonious.replicanto.postgres.JpaOrSetRegistry;
 import io.github.radonious.replicanto.postgres.JpaOrSetSnapshot;
 import io.github.radonious.replicanto.postgres.JpaReplicatedEntity;
 import org.flywaydb.core.Flyway;
+import org.hibernate.Session;
+import org.hibernate.SessionFactory;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.BootstrapServiceRegistryBuilder;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
 
@@ -145,9 +151,84 @@ class AutomaticOrSetTest {
                         .setParameter("id", importedId).getSingleResult();
                 assertEquals(incoming.snapshot(), OrSetSnapshotJson.forStrings().decode(stored));
             });
+            verifyBatchEdit(factory, schema);
         } finally {
             StandardServiceRegistryBuilder.destroy(registry);
             flyway.clean();
         }
+    }
+
+    private static void verifyBatchEdit(SessionFactory factory, String schema) {
+        var id = UUID.randomUUID();
+        var operation = UUID.randomUUID();
+        var other = new OrSet<String>("B");
+        factory.inTransaction(session -> {
+            var field = labels(session);
+            var adapter = adapter(session, field);
+            adapter.create(field, id, UUID.randomUUID(), "{}", "urgent");
+        });
+        var original = factory.fromTransaction(session -> batchSnapshot(session, id));
+        other.merge(original.getState());
+        other.remove("urgent");
+        other.add("urgent");
+
+        try (var session = factory.openSession()) {
+            var tx = session.beginTransaction();
+            var field = labels(session);
+            assertEquals(CommandResult.APPLIED, adapter(session, field)
+                    .edit(field, id, operation, Set.of("backend", "database"), Set.of("urgent")));
+            session.flush();
+            tx.rollback();
+        }
+        assertEquals(original, factory.fromTransaction(session -> batchSnapshot(session, id)));
+
+        factory.inTransaction(session -> {
+            var field = labels(session);
+            var adapter = adapter(session, field);
+            assertEquals(CommandResult.APPLIED, adapter.edit(field, id, operation,
+                    new LinkedHashSet<>(List.of("backend", "database")), Set.of("urgent")));
+        });
+        var edited = factory.fromTransaction(session -> batchSnapshot(session, id));
+        assertEquals(original.getState().getAdditions().stream().map(entry -> entry.getTag())
+                .collect(java.util.stream.Collectors.toSet()), edited.getState().getRemovedTags());
+        assertEquals(Set.of("backend", "database"),
+                factory.fromTransaction(session -> session.find(Project.class, id).labels()));
+        factory.inTransaction(session -> {
+            var field = labels(session);
+            var adapter = adapter(session, field);
+            adapter.importSnapshot(field, new JpaOrSetSnapshot<>("project", id, "labels", "{}", other.snapshot()));
+        });
+        var after = factory.fromTransaction(session -> batchSnapshot(session, id));
+        factory.inTransaction(session -> {
+            var field = labels(session);
+            var adapter = adapter(session, field);
+            assertEquals(CommandResult.ALREADY_APPLIED, adapter.edit(field, id, operation,
+                    new LinkedHashSet<>(List.of("database", "backend")), Set.of("urgent")));
+            assertThrows(OperationMismatchException.class,
+                    () -> adapter.edit(field, id, operation, Set.of("backend"), Set.of("urgent")));
+            assertThrows(IllegalArgumentException.class,
+                    () -> adapter.edit(field, id, UUID.randomUUID(), Set.of("urgent"), Set.of("urgent")));
+            assertEquals(Set.of("urgent", "backend", "database"), session.find(Project.class, id).labels());
+            assertEquals(1L, session.createNativeQuery("select count(*) from " + schema
+                    + ".replicanto_applied_operation where operation_id = :id", Long.class)
+                    .setParameter("id", operation).getSingleResult());
+        });
+        assertEquals(after, factory.fromTransaction(session -> batchSnapshot(session, id)));
+    }
+
+    private static JpaOrSetField<Project, String> labels(Session session) {
+        var meta = session.getMetamodel();
+        var mapping = JpaReplicatedEntity.fromAnnotations(meta, Project.class, entity -> "{}",
+                (uuid, creation) -> new Project(uuid, "Проект"));
+        return JpaOrSetField.fromAnnotatedStrings(meta, mapping, "labels", Project::labels, Project::replaceLabels);
+    }
+
+    private static HibernateOrSetAdapter adapter(Session session, JpaOrSetField<Project, String> field) {
+        return new HibernateOrSetAdapter(session, "A", new JpaOrSetRegistry(session.getMetamodel(), field));
+    }
+
+    private static JpaOrSetSnapshot<String> batchSnapshot(Session session, UUID id) {
+        var field = labels(session);
+        return adapter(session, field).exportSnapshot(field, id);
     }
 }

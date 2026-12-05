@@ -4,7 +4,10 @@ import io.github.radonious.replicanto.OrSet
 import jakarta.persistence.EntityManager
 import jakarta.persistence.PersistenceException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import java.util.UUID
 
@@ -61,6 +64,29 @@ public class HibernateOrSetAdapter(
         it.remove(element)
     }
 
+    /** Применяет добавления и удаления как одну идемпотентную команду. Наборы должны быть непересекающимися. */
+    public fun <T : Any, E> edit(
+        field: JpaOrSetField<T, E>,
+        entityId: UUID,
+        operationId: UUID,
+        additions: Set<E>,
+        removals: Set<E>,
+    ): CommandResult {
+        val added = additions.associateWith { canonicalElement(Json.encodeToJsonElement(field.elementSerializer, it)) }
+        val removed = removals.associateWith { canonicalElement(Json.encodeToJsonElement(field.elementSerializer, it)) }
+        require(added.keys.none(removed::containsKey)) { "Добавления и удаления не должны пересекаться." }
+        val orderedAdditions = added.entries.sortedBy { it.value.toString() }
+        val orderedRemovals = removed.entries.sortedBy { it.value.toString() }
+        val params = buildJsonObject {
+            put("additions", JsonArray(orderedAdditions.map { it.value }))
+            put("removals", JsonArray(orderedRemovals.map { it.value }))
+        }
+        return change(field, entityId, operationId, "edit", params) { set ->
+            orderedRemovals.forEach { set.remove(it.key) }
+            orderedAdditions.forEach { set.add(it.key) }
+        }
+    }
+
     public fun <T : Any, E> read(field: JpaOrSetField<T, E>, entityId: UUID): Set<E>? =
         adapter.read(field.crdt, entityId)
 
@@ -98,5 +124,15 @@ public class HibernateOrSetAdapter(
 
     private fun <E> elementParameters(field: JpaOrSetField<*, E>, value: E): JsonObject = buildJsonObject {
         put("element", Json.encodeToJsonElement(field.elementSerializer, value))
+    }
+}
+
+
+// JSONB не сохраняет порядок ключей объекта и нормализует числовые представления.
+private fun canonicalElement(element: JsonElement): JsonElement = when (element) {
+    is JsonObject -> JsonObject(element.toSortedMap().mapValues { (_, value) -> canonicalElement(value) })
+    is JsonArray -> JsonArray(element.map(::canonicalElement))
+    is JsonPrimitive -> if (element.isString) element else {
+        element.content.toBigDecimalOrNull()?.let { JsonPrimitive(it.stripTrailingZeros()) } ?: element
     }
 }

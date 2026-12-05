@@ -70,12 +70,16 @@ internal class ActiveActiveStand(
         failure?.let { throw it }
     }
 
-    inner class ReplicaNode(val id: String, val port: Int, val db: StandDatabase) {
+    inner class ReplicaNode(id: String, val port: Int, val db: StandDatabase) {
+        var id = id
+            private set
         private var process: Process? = null
         private var launches = 0
         var peerPorts: List<Int> = emptyList()
 
-        fun start() {
+        fun start(replicaId: String = id) {
+            check(process == null)
+            id = replicaId
             val (started, log) = launch(id)
             process = started
             eventually(Duration.ofSeconds(30)) {

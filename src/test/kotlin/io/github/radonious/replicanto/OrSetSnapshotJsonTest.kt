@@ -20,14 +20,14 @@ class OrSetSnapshotJsonTest {
             {
               "version": 1,
               "additions": [
-                {"element":"I42","tag":{"replicaId":"A","counter":1}},
-                {"element":"I42","tag":{"replicaId":"B","counter":1}}
+                {"element":"milk","tag":{"replicaId":"A","counter":1}},
+                {"element":"milk","tag":{"replicaId":"B","counter":1}}
               ],
               "removedTags": [{"replicaId":"A","counter":1}]
             }
         """.trimIndent()
         val expected = OrSetSnapshot(
-            additions = setOf(OrSetAddition("I42", OrSetTag("A", 1)), OrSetAddition("I42", OrSetTag("B", 1))),
+            additions = setOf(OrSetAddition("milk", OrSetTag("A", 1)), OrSetAddition("milk", OrSetTag("B", 1))),
             removedTags = setOf(OrSetTag("A", 1)),
         )
 
@@ -51,7 +51,7 @@ class OrSetSnapshotJsonTest {
     @Test
     fun counterRoundTripsWithoutLosingPrecision() {
         val tag = OrSetTag("A", Long.MAX_VALUE)
-        val snapshot = OrSetSnapshot(setOf(OrSetAddition("I42", tag)), setOf(tag))
+        val snapshot = OrSetSnapshot(setOf(OrSetAddition("milk", tag)), setOf(tag))
 
         assertEquals(snapshot, codec.decode(codec.encode(snapshot)))
     }
@@ -61,7 +61,7 @@ class OrSetSnapshotJsonTest {
         fun payload(additionCounter: String, removalCounter: String) = """
             {
               "version": 1,
-              "additions": [{"element":"I42","tag":{"replicaId":"A","counter":$additionCounter}}],
+              "additions": [{"element":"milk","tag":{"replicaId":"A","counter":$additionCounter}}],
               "removedTags": [{"replicaId":"A","counter":$removalCounter}]
             }
         """.trimIndent()
@@ -75,9 +75,9 @@ class OrSetSnapshotJsonTest {
     @Test
     fun restoredRemovalTagsSuppressOldSnapshot() {
         val original = OrSet<String>("A")
-        original.add("I42")
+        original.add("milk")
         val oldPayload = codec.encode(original.snapshot())
-        original.remove("I42")
+        original.remove("milk")
         val deleted = original.snapshot()
 
         val restored = OrSet<String>("A")
@@ -86,9 +86,9 @@ class OrSetSnapshotJsonTest {
 
         assertTrue(restored.read().isEmpty())
         assertEquals(deleted, restored.snapshot())
-        restored.add("I42")
-        assertEquals(setOf("I42"), restored.read())
-        assertContains(restored.snapshot().additions, OrSetAddition("I42", OrSetTag("A", 2)))
+        restored.add("milk")
+        assertEquals(setOf("milk"), restored.read())
+        assertContains(restored.snapshot().additions, OrSetAddition("milk", OrSetTag("A", 2)))
     }
 
     @Test

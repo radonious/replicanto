@@ -5,8 +5,8 @@ import kotlin.test.assertEquals
 
 class OrSetMergeTest {
     private val additions = listOf(
-        OrSetAddition("I42", OrSetTag("A", 1)),
-        OrSetAddition("I42", OrSetTag("B", 1)),
+        OrSetAddition("milk", OrSetTag("A", 1)),
+        OrSetAddition("milk", OrSetTag("B", 1)),
         OrSetAddition("I99", OrSetTag("C", 1)),
     )
 

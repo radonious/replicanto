@@ -1,7 +1,7 @@
 {
   "version": 1,
   "additions": [
-    {"element": "I42", "tag": {"replicaId": "A", "counter": 1}}
+    {"element": "milk", "tag": {"replicaId": "A", "counter": 1}}
   ],
   "removedTags": [
     {"replicaId": "A", "counter": 1}

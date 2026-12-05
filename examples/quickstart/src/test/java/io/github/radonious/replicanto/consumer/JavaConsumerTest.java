@@ -84,13 +84,13 @@ class JavaConsumerTest {
         OrSet<String> a = new OrSet<>("A");
         OrSet<String> b = new OrSet<>("B");
 
-        a.add("I42");
+        a.add("milk");
         String old = json.encode(a.snapshot());
         b.merge(json.decode(old));
         Set<String> visible = b.read();
-        assertEquals(Set.of("I42"), visible);
+        assertEquals(Set.of("milk"), visible);
 
-        b.remove("I42");
+        b.remove("milk");
         a.merge(json.decode(json.encode(b.snapshot())));
         a.merge(json.decode(old));
         b.merge(json.decode(old));
@@ -100,7 +100,7 @@ class JavaConsumerTest {
         OrSetSnapshot<String> snapshot = a.snapshot();
         Set<OrSetAddition<String>> additions = snapshot.getAdditions();
         Set<OrSetTag> removed = snapshot.getRemovedTags();
-        assertEquals(Set.of(new OrSetAddition<>("I42", new OrSetTag("A", 1))), additions);
+        assertEquals(Set.of(new OrSetAddition<>("milk", new OrSetTag("A", 1))), additions);
         assertEquals(Set.of(new OrSetTag("A", 1)), removed);
         assertEquals(snapshot, b.snapshot());
     }

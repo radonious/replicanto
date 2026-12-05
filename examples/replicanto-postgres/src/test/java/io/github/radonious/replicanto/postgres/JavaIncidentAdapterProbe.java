@@ -13,9 +13,9 @@ public final class JavaIncidentAdapterProbe {
 
     public static void createAndRepeat(EntityManager manager, UUID teamId, UUID operationId, String name) {
         HibernateIncidentAdapter adapter = new HibernateIncidentAdapter(manager, "A");
-        assertEquals(CommandResult.APPLIED, adapter.create(teamId, operationId, name, "I42"));
-        assertEquals(CommandResult.ALREADY_APPLIED, adapter.create(teamId, operationId, name, "I42"));
+        assertEquals(CommandResult.APPLIED, adapter.create(teamId, operationId, name, "email-outage"));
+        assertEquals(CommandResult.ALREADY_APPLIED, adapter.create(teamId, operationId, name, "email-outage"));
         assertThrows(OperationMismatchException.class, () -> adapter.create(teamId, operationId, name, "I99"));
-        assertEquals(Set.of("I42"), adapter.read(teamId).getActiveIncidents());
+        assertEquals(Set.of("email-outage"), adapter.read(teamId).getActiveIncidents());
     }
 }

@@ -10,23 +10,20 @@ public class QuickStartJava {
         var b = new OrSet<String>("B");
         var json = OrSetSnapshotJson.forStrings();
 
-        a.add("I42");
-        String first = json.encode(a.snapshot());
-        b.merge(json.decode(first));
-
-        a.remove("I42");
-        b.add("I42");
-        a.merge(json.decode(json.encode(b.snapshot())));
+        a.add("milk");
         b.merge(json.decode(json.encode(a.snapshot())));
-        if (!a.read().equals(Set.of("I42")) || !b.read().equals(a.read())) {
-            throw new IllegalStateException("Обе реплики должны сохранить конкурентное добавление.");
-        }
 
-        a.remove("I42");
-        b.merge(json.decode(json.encode(a.snapshot())));
-        b.merge(json.decode(first));
-        if (!a.read().isEmpty() || !b.read().isEmpty()) {
-            throw new IllegalStateException("Старый снимок не должен восстановить удалённый элемент.");
+        a.remove("milk");
+        b.add("apples");
+
+        String fromA = json.encode(a.snapshot());
+        String fromB = json.encode(b.snapshot());
+        a.merge(json.decode(fromB));
+        b.merge(json.decode(fromA));
+
+        if (!a.read().equals(Set.of("apples")) || !b.read().equals(a.read())) {
+            throw new IllegalStateException("В обоих списках должны остаться только яблоки.");
         }
+        System.out.println(a.read()); // [apples]
     }
 }

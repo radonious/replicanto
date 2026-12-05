@@ -74,7 +74,7 @@ def deliver(port, base, state):
 
 
 def command(port, base, action, operation):
-    return api(port, "POST", f"{base}/{action}", {"operationId": operation, "label": "urgent"})
+    return api(port, "POST", f"{base}/{action}", {"operationId": operation, "label": "milk"})
 
 
 def verify(ports):
@@ -90,10 +90,10 @@ def verify(ports):
         assert api(port, "GET", team)["activeIncidents"] == []
 
     creation_id = str(uuid4())
-    creation = {"id": identifier, "operationId": creation_id, "name": "Release", "label": "urgent"}
+    creation = {"id": identifier, "operationId": creation_id, "name": "Release", "label": "milk"}
     assert api(a, "POST", "/projects", creation) == {"result": "APPLIED"}
     assert api(a, "POST", "/projects", creation) == {"result": "ALREADY_APPLIED"}
-    api(a, "POST", f"{team}/activate", {"operationId": creation_id, "incidentId": "I42"}, expected=409)
+    api(a, "POST", f"{team}/activate", {"operationId": creation_id, "incidentId": "email-outage"}, expected=409)
     api(b, "GET", project, expected=404)
 
     first = snapshot(a, project)
@@ -104,11 +104,11 @@ def verify(ports):
     command(a, project, "remove-label", str(uuid4()))
     command(b, project, "add-label", str(uuid4()))
     assert api(a, "GET", project)["labels"] == []
-    assert api(b, "GET", project)["labels"] == ["urgent"]
+    assert api(b, "GET", project)["labels"] == ["milk"]
     deliver(b, project, snapshot(a, project))
     old = snapshot(b, project)
     deliver(a, project, old)
-    assert api(a, "GET", project)["labels"] == ["urgent"]
+    assert api(a, "GET", project)["labels"] == ["milk"]
     command(a, project, "remove-label", str(uuid4()))
     deliver(b, project, snapshot(a, project))
 
@@ -130,7 +130,7 @@ def verify_rollback(port):
     project_id, operation_id = str(uuid4()), str(uuid4())
     path = f"/projects/{project_id}"
     api(port, "POST", "/projects", {
-        "id": project_id, "operationId": str(uuid4()), "name": "Rollback", "label": "urgent",
+        "id": project_id, "operationId": str(uuid4()), "name": "Rollback", "label": "milk",
     })
     before = snapshot(port, path)
     # Принудительная ошибка при записи журнала возникает после изменения поля и снимка.
@@ -141,8 +141,8 @@ def verify_rollback(port):
         FOR EACH ROW WHEN (NEW.operation_id = '{operation_id}'::uuid)
         EXECUTE FUNCTION {SCHEMA}.reject_test_operation();
     """)
-    api(port, "POST", f"{path}/remove-label", {"operationId": operation_id, "label": "urgent"}, expected=500)
-    assert api(port, "GET", path)["labels"] == ["urgent"]
+    api(port, "POST", f"{path}/remove-label", {"operationId": operation_id, "label": "milk"}, expected=500)
+    assert api(port, "GET", path)["labels"] == ["milk"]
     assert snapshot(port, path) == before
     assert sql(0, f"select count(*) from {SCHEMA}.replicanto_applied_operation where operation_id='{operation_id}'") == "0"
     sql(0, f"drop trigger reject_test_operation on {SCHEMA}.replicanto_applied_operation")
@@ -155,7 +155,7 @@ def verify_local_write_and_import(port):
     project_id, operation_id = str(uuid4()), str(uuid4())
     path = f"/projects/{project_id}"
     api(port, "POST", "/projects", {
-        "id": project_id, "operationId": str(uuid4()), "name": "Overlap", "label": "urgent",
+        "id": project_id, "operationId": str(uuid4()), "name": "Overlap", "label": "milk",
     })
     incoming = snapshot(port, path)
     incoming["state"]["additions"].append({
@@ -185,7 +185,7 @@ def verify_local_write_and_import(port):
             raise AssertionError("Локальная команда не достигла контрольной точки.")
         deliver(port, path, incoming)
         assert local.result() == {"result": "APPLIED"}
-    assert set(api(port, "GET", path)["labels"]) == {"urgent", "from-B"}
+    assert set(api(port, "GET", path)["labels"]) == {"milk", "from-B"}
     record = json.loads(sql(0, f"select snapshot from {SCHEMA}.replicanto_crdt_state where entity_id='{project_id}'"))
     assert {(tag["replicaId"], tag["counter"]) for tag in (entry["tag"] for entry in record["additions"])} == {
         ("A", 1), ("A", 2), ("B", 1),
@@ -200,7 +200,7 @@ def verify_first_delivery(port):
         {"type": "project", "id": project_id, "field": "labels", "creation": {"name": "Concurrent"},
          "state": {"version": 1, "additions": [{"element": value, "tag": {"replicaId": replica, "counter": 1}}],
                    "removedTags": []}}
-        for value, replica in [("urgent", "A"), ("backend", "C")]
+        for value, replica in [("milk", "A"), ("backend", "C")]
     ]
     with ThreadPoolExecutor(max_workers=2) as executor:
         statuses = list(executor.map(lambda state: request(port, "PUT", f"{path}/snapshot", state)[0], snapshots))
@@ -209,7 +209,7 @@ def verify_first_delivery(port):
         assert status in (204, 503), statuses
         if status == 503:
             deliver(port, path, state)
-    assert set(api(port, "GET", path)["labels"]) == {"urgent", "backend"}
+    assert set(api(port, "GET", path)["labels"]) == {"milk", "backend"}
     assert sql(1, f"select count(*) from {SCHEMA}.project where id='{project_id}'") == "1"
     assert sql(1, f"select count(*) from {SCHEMA}.replicanto_crdt_state where entity_id='{project_id}'") == "1"
     assert sql(1, f"select count(*) from {SCHEMA}.replicanto_applied_operation where entity_id='{project_id}'") == "0"
@@ -315,16 +315,16 @@ def verify_managed_labels(ports):
     a, b = ports
     project_id = str(uuid4())
     path = f"/projects/{project_id}"
-    api(a, "POST", "/projects/managed", {"id": project_id, "name": "Managed", "labels": ["urgent"]}, expected=204)
+    api(a, "POST", "/projects/managed", {"id": project_id, "name": "Shopping list", "labels": ["milk"]}, expected=204)
     deliver(b, path, snapshot(a, path))
-    api(a, "POST", f"{path}/managed-labels", {"add": [], "remove": ["urgent"]}, expected=204)
-    api(b, "POST", f"{path}/managed-labels", {"add": ["backend"], "remove": []}, expected=204)
+    api(a, "POST", f"{path}/managed-labels", {"add": [], "remove": ["milk"]}, expected=204)
+    api(b, "POST", f"{path}/managed-labels", {"add": ["apples"], "remove": []}, expected=204)
     deliver(a, path, snapshot(b, path))
     deliver(b, path, snapshot(a, path))
     for port in ports:
-        assert api(port, "GET", path)["labels"] == ["backend"]
+        assert api(port, "GET", path)["labels"] == ["apples"]
     assert snapshot(a, path) == snapshot(b, path)
-    print("Обычные методы Set на двух узлах сохранили независимую правку и удаление.")
+    print("Список покупок на обеих репликах: [apples].")
 
 
 def main():

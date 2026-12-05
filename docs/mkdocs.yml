@@ -26,6 +26,10 @@ validation:
 nav:
   - Главная: index.md
   - Быстрый старт: getting-started.md
+  - Практические кейсы:
+      - Все кейсы: cases/index.md
+      - Список покупок: cases/shopping-list.md
+      - Общая заметка без интернета: cases/offline-note.md
   - Типы CRDT: replication/crdt-types.md
   - OR-Set и обмен снимками: replication/or-set.md
   - Hibernate, PostgreSQL и Spring Boot: integrations/hibernate.md

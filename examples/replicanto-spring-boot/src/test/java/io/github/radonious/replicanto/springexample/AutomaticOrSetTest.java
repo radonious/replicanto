@@ -45,7 +45,7 @@ class AutomaticOrSetTest {
             var id = UUID.randomUUID();
             factory.inTransaction(session -> {
                 var project = new Project(id, "Проект");
-                project.replaceLabels(Set.of("urgent", "keep"));
+                project.replaceLabels(Set.of("milk", "keep"));
                 session.persist(project);
                 session.persist(new Project(UUID.randomUUID(), "Вторая запись в пакете"));
                 session.flush();
@@ -53,7 +53,7 @@ class AutomaticOrSetTest {
             });
             factory.inTransaction(session -> {
                 var project = session.find(Project.class, id);
-                assertEquals(Set.of("urgent", "keep"), project.labels());
+                assertEquals(Set.of("milk", "keep"), project.labels());
                 assertEquals("TrackedSet", project.editableLabels().getClass().getSimpleName());
                 var snapshot = session.createNativeQuery(
                         "select cast(snapshot as text) from " + schema + ".replicanto_crdt_state where entity_id = :id", String.class)
@@ -70,8 +70,8 @@ class AutomaticOrSetTest {
                 var project = first.find(Project.class, id);
                 factory.inTransaction(second -> {
                     var labels = second.find(Project.class, id).editableLabels();
-                    assertTrue(labels.remove("urgent"));
-                    assertTrue(labels.addAll(Set.of("urgent", "backend")));
+                    assertTrue(labels.remove("milk"));
+                    assertTrue(labels.addAll(Set.of("milk", "backend")));
                 });
                 project.editableLabels().clear();
                 first.flush();
@@ -81,11 +81,11 @@ class AutomaticOrSetTest {
             factory.inTransaction(session -> {
                 var project = session.find(Project.class, id);
                 var labels = project.editableLabels();
-                assertEquals(Set.of("urgent", "backend"), labels);
+                assertEquals(Set.of("milk", "backend"), labels);
                 assertFalse(labels.add("backend"));
                 assertFalse(labels.remove("missing"));
                 assertTrue(labels.addAll(Set.of("one", "two", "three")));
-                assertTrue(labels.removeAll(Set.of("urgent", "one")));
+                assertTrue(labels.removeAll(Set.of("milk", "one")));
                 assertTrue(labels.retainAll(Set.of("backend", "two")));
                 var it = labels.iterator();
                 while (it.hasNext()) {

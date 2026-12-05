@@ -40,8 +40,8 @@ class HibernateIncidentAdapterTest {
     private val teamName = "Дежурная команда"
     private val snapshots = OrSetSnapshotJson(String.serializer())
     private val tag = OrSetTag("A", 1)
-    private val additions = setOf(OrSetAddition("I42", tag))
-    private val addRow = Operation(addId, teamId, "activate", Json.parseToJsonElement("""{"incidentId":"I42"}"""))
+    private val additions = setOf(OrSetAddition("email-outage", tag))
+    private val addRow = Operation(addId, teamId, "activate", Json.parseToJsonElement("""{"incidentId":"email-outage"}"""))
     private val closeRow = addRow.copy(id = closeId, command = "close")
 
     @Test
@@ -53,7 +53,7 @@ class HibernateIncidentAdapterTest {
                 connection.prepareStatement("insert into $testSchema.team values (?, ?, cast(? as jsonb))").use {
                     it.setObject(1, teamId)
                     it.setString(2, teamName)
-                    it.setString(3, """["I42"]""")
+                    it.setString(3, """["email-outage"]""")
                     it.executeUpdate()
                 }
                 connection.prepareStatement(
@@ -76,9 +76,9 @@ class HibernateIncidentAdapterTest {
             factory.inTransaction { manager ->
                 val adapter = HibernateIncidentAdapter(manager, "A")
                 assertEquals(TeamSnapshot(teamId, teamName, before), adapter.exportSnapshot(teamId))
-                assertEquals(CommandResult.ALREADY_APPLIED, adapter.activate(teamId, addId, "I42"))
+                assertEquals(CommandResult.ALREADY_APPLIED, adapter.activate(teamId, addId, "email-outage"))
             }
-            assertStored(before, setOf("I42"), setOf(addRow))
+            assertStored(before, setOf("email-outage"), setOf(addRow))
             connect().use { connection ->
                 assertEquals(
                     listOf("team" to "active_incidents"),
@@ -97,7 +97,7 @@ class HibernateIncidentAdapterTest {
             }
             val after = before.copy(additions = additions + OrSetAddition("I99", OrSetTag("A", 2)))
             val next = addRow.copy(id = nextId, params = Json.parseToJsonElement("""{"incidentId":"I99"}"""))
-            assertStored(after, setOf("I42", "I99"), setOf(addRow, next))
+            assertStored(after, setOf("email-outage", "I99"), setOf(addRow, next))
         }
     }
 
@@ -111,11 +111,11 @@ class HibernateIncidentAdapterTest {
                 { team, set -> team.activeIncidents = Json.encodeToString(set) })
             val other = JpaOrSetField.forStrings(mapping, "other", { emptySet() }, { _, _ -> })
             val adapter = HibernateOrSetAdapter(manager, "A", JpaOrSetRegistry(manager.metamodel, original, other))
-            assertEquals(CommandResult.APPLIED, adapter.create(original, teamId, addId, """{"name":"test"}""", "I42"))
+            assertEquals(CommandResult.APPLIED, adapter.create(original, teamId, addId, """{"name":"test"}""", "email-outage"))
             assertFailsWith<OperationMismatchException> {
-                adapter.create(other, teamId, addId, """{"name":"test"}""", "I42")
+                adapter.create(other, teamId, addId, """{"name":"test"}""", "email-outage")
             }
-            assertEquals(setOf("I42"), adapter.read(original, teamId))
+            assertEquals(setOf("email-outage"), adapter.read(original, teamId))
             assertEquals(null, adapter.exportSnapshot(other, teamId))
         }
     }
@@ -128,10 +128,10 @@ class HibernateIncidentAdapterTest {
     @Test
     fun createsRollsBackAndRecognizesRepeatFromJava() = withDatabase { factory, _ ->
         val createRow = Operation(addId, teamId, "create", Json.parseToJsonElement(
-            """{"name":"Дежурная команда","incidentId":"I42"}""",
+            """{"name":"Дежурная команда","incidentId":"email-outage"}""",
         ))
         factory.inTransaction(rollback = true) { manager ->
-            assertEquals(CommandResult.APPLIED, HibernateIncidentAdapter(manager, "A").create(teamId, addId, teamName, "I42"))
+            assertEquals(CommandResult.APPLIED, HibernateIncidentAdapter(manager, "A").create(teamId, addId, teamName, "email-outage"))
             manager.flush()
         }
         connect().use { connection ->
@@ -144,10 +144,10 @@ class HibernateIncidentAdapterTest {
         }
         assertFailsWith<TeamConflictException> {
             factory.inTransaction { manager ->
-                HibernateIncidentAdapter(manager, "A").create(teamId, closeId, "Другая команда", "I42")
+                HibernateIncidentAdapter(manager, "A").create(teamId, closeId, "Другая команда", "email-outage")
             }
         }
-        assertStored(OrSetSnapshot(additions, emptySet()), setOf("I42"), setOf(createRow))
+        assertStored(OrSetSnapshot(additions, emptySet()), setOf("email-outage"), setOf(createRow))
     }
 
     @Test
@@ -203,13 +203,13 @@ class HibernateIncidentAdapterTest {
         }
         assertEquals(2, attempts.get())
         assertTrue(managers[0] !== managers[1])
-        assertStored(OrSetSnapshot(additions + other, emptySet()), setOf("I42", "I99"), emptySet())
+        assertStored(OrSetSnapshot(additions + other, emptySet()), setOf("email-outage", "I99"), emptySet())
     }
 
     @Test
     fun incomingMergeWaitsForLocalCommandAndKeepsBothTags() = withDatabase { factory, _ ->
         seed(factory, teamId)
-        val other = OrSetAddition("I42", OrSetTag("B", 1))
+        val other = OrSetAddition("email-outage", OrSetTag("B", 1))
         val incoming = TeamSnapshot(teamId, teamName, OrSetSnapshot(setOf(other), emptySet()))
         val pid = CompletableFuture<Int>()
 
@@ -217,7 +217,7 @@ class HibernateIncidentAdapterTest {
             val second = factory.createEntityManager().use { first ->
                 first.transaction.begin()
                 try {
-                    assertEquals(CommandResult.APPLIED, HibernateIncidentAdapter(first, "A").activate(teamId, addId, "I42"))
+                    assertEquals(CommandResult.APPLIED, HibernateIncidentAdapter(first, "A").activate(teamId, addId, "email-outage"))
                     val task = executor.submit {
                         factory.committedTransaction { manager ->
                             pid.complete(setLockTimeoutAndReadPid(manager))
@@ -233,7 +233,7 @@ class HibernateIncidentAdapterTest {
             }
             second.get(10, TimeUnit.SECONDS)
         }
-        assertStored(OrSetSnapshot(additions + other, emptySet()), setOf("I42"), setOf(addRow))
+        assertStored(OrSetSnapshot(additions + other, emptySet()), setOf("email-outage"), setOf(addRow))
     }
 
     @Test
@@ -246,11 +246,11 @@ class HibernateIncidentAdapterTest {
             assertEquals(OrSetSnapshot(emptySet(), emptySet()), snapshots.decode(state.snapshot))
 
             factory.inTransaction { second ->
-                HibernateIncidentAdapter(second, "A").activate(teamId, addId, "I42")
+                HibernateIncidentAdapter(second, "A").activate(teamId, addId, "email-outage")
                 second.createNativeQuery("update $testSchema.team set name = 'Ночная команда'").executeUpdate()
             }
 
-            assertEquals(CommandResult.APPLIED, HibernateIncidentAdapter(first, "A").close(teamId, closeId, "I42"))
+            assertEquals(CommandResult.APPLIED, HibernateIncidentAdapter(first, "A").close(teamId, closeId, "email-outage"))
         }
 
         connect().use { connection ->
@@ -264,11 +264,11 @@ class HibernateIncidentAdapterTest {
     fun sequentialCommandsPreserveChangesAndRecognizeLocalRepeats() = withDatabase { factory, _ ->
         seed(factory, teamId)
         factory.inTransaction { manager ->
-            assertEquals(CommandResult.APPLIED, HibernateIncidentAdapter(manager, "A").activate(teamId, addId, "I42"))
+            assertEquals(CommandResult.APPLIED, HibernateIncidentAdapter(manager, "A").activate(teamId, addId, "email-outage"))
             val adapter = HibernateIncidentAdapter(manager, "A")
-            assertEquals(CommandResult.ALREADY_APPLIED, adapter.activate(teamId, addId, "I42"))
+            assertEquals(CommandResult.ALREADY_APPLIED, adapter.activate(teamId, addId, "email-outage"))
             assertFailsWith<OperationMismatchException> { adapter.activate(teamId, addId, "I99") }
-            assertEquals(CommandResult.APPLIED, adapter.close(teamId, closeId, "I42"))
+            assertEquals(CommandResult.APPLIED, adapter.close(teamId, closeId, "email-outage"))
         }
         assertStored(OrSetSnapshot(additions, setOf(tag)), emptySet(), setOf(addRow, closeRow))
     }
@@ -284,7 +284,7 @@ class HibernateIncidentAdapterTest {
             val second = factory.createEntityManager().use { first ->
                 first.transaction.begin()
                 try {
-                    assertEquals(CommandResult.APPLIED, HibernateIncidentAdapter(first, "A").activate(teamId, addId, "I42"))
+                    assertEquals(CommandResult.APPLIED, HibernateIncidentAdapter(first, "A").activate(teamId, addId, "email-outage"))
                     val result = executor.submit<OperationMismatchException> {
                         assertFailsWith<OperationMismatchException> {
                             factory.inTransaction { manager ->
@@ -307,7 +307,7 @@ class HibernateIncidentAdapterTest {
 
         connect().use { connection ->
             assertEquals(
-                mapOf(teamId to setOf("I42"), other to emptySet()),
+                mapOf(teamId to setOf("email-outage"), other to emptySet()),
                 connection.rows("team", "id, active_incidents") {
                     getObject(1, UUID::class.java) to Json.decodeFromString<Set<String>>(getString(2))
                 }.toMap(),
@@ -401,7 +401,7 @@ class HibernateIncidentAdapterTest {
         statements.clear()
         factory.inTransaction { manager ->
             val adapter = HibernateIncidentAdapter(manager, "A")
-            assertEquals(CommandResult.APPLIED, adapter.activate(teamId, addId, "I42"))
+            assertEquals(CommandResult.APPLIED, adapter.activate(teamId, addId, "email-outage"))
             manager.flush()
         }
         val lock = statements.indexOfFirst {
@@ -410,27 +410,27 @@ class HibernateIncidentAdapterTest {
         val stateRead = statements.indexOfFirst { it.startsWith("select ") && "from $testSchema.replicanto_crdt_state" in it }
         val firstWrite = statements.indexOfFirst { it.startsWith("insert ") || it.startsWith("update ") }
         assertTrue(lock >= 0 && stateRead > lock && firstWrite > stateRead, statements.joinToString("\n"))
-        assertStored(active, setOf("I42"), setOf(addRow))
+        assertStored(active, setOf("email-outage"), setOf(addRow))
 
         factory.inTransaction(rollback = true) { manager ->
             val adapter = HibernateIncidentAdapter(manager, "A")
-            assertEquals(CommandResult.APPLIED, adapter.close(teamId, closeId, "I42"))
+            assertEquals(CommandResult.APPLIED, adapter.close(teamId, closeId, "email-outage"))
             manager.flush()
             manager.unwrap(Session::class.java).doWork { connection ->
                 assertStored(closed, emptySet(), setOf(addRow, closeRow), connection)
             }
         }
-        assertStored(active, setOf("I42"), setOf(addRow))
+        assertStored(active, setOf("email-outage"), setOf(addRow))
 
         factory.inTransaction { manager ->
-            assertEquals(CommandResult.APPLIED, HibernateIncidentAdapter(manager, "A").close(teamId, closeId, "I42"))
+            assertEquals(CommandResult.APPLIED, HibernateIncidentAdapter(manager, "A").close(teamId, closeId, "email-outage"))
         }
         assertStored(closed, emptySet(), setOf(addRow, closeRow))
 
         factory.inTransaction { manager ->
             assertEquals(
                 CommandResult.ALREADY_APPLIED,
-                HibernateIncidentAdapter(manager, "A").activate(teamId, addId, "I42"),
+                HibernateIncidentAdapter(manager, "A").activate(teamId, addId, "email-outage"),
             )
         }
         assertStored(closed, emptySet(), setOf(addRow, closeRow))

@@ -36,13 +36,13 @@ class KotlinConsumerTest {
         a.merge(json.decode(saved))
         assertEquals(emptySet(), a.read())
 
-        a.add("I99")
+        a.add("apples")
         val written = json.encode(a.snapshot())
         a.merge(json.decode(saved))
-        assertEquals(setOf("I99"), a.read())
+        assertEquals(setOf("apples"), a.read())
         assertEquals(setOf(OrSetTag("A", 1)), a.snapshot().removedTags)
         assertEquals(
-            setOf(OrSetAddition("I42", OrSetTag("A", 1)), OrSetAddition("I99", OrSetTag("A", 2))),
+            setOf(OrSetAddition("milk", OrSetTag("A", 1)), OrSetAddition("apples", OrSetTag("A", 2))),
             json.decode(written).additions,
         )
     }

@@ -58,9 +58,13 @@ public class HibernateAnnotatedCrdt<T : Any>(
             .command(adapter, id, operationId, name, parameters)
 
     /** Возвращает данные создания и снимки всех зарегистрированных полей под одной блокировкой сущности. */
-    public fun exportSnapshot(id: UUID): String {
+    public fun exportSnapshot(id: UUID): String = exportSnapshot(id, bindings.keys)
+
+    /** Экспортирует согласованный с получателем набор [fieldIds] по стабильным ID. */
+    public fun exportSnapshot(id: UUID, fieldIds: Set<String>): String {
+        val selected = selectFields(fieldIds)
         val instance = adapter.lockForExport(entity, id)
-        val fields = bindings.mapValues { (_, binding) -> binding.export(adapter, instance, id) }
+        val fields = selected.mapValues { (_, binding) -> binding.export(adapter, instance, id) }
         return JsonObject(mapOf(
             "type" to JsonPrimitive(entity.entityType),
             "id" to JsonPrimitive(id.toString()),
@@ -70,16 +74,31 @@ public class HibernateAnnotatedCrdt<T : Any>(
     }
 
     /** Сливает полный снимок всех полей. Первая доставка создаёт строку в той же транзакции. */
-    public fun importSnapshot(id: UUID, source: String) {
+    public fun importSnapshot(id: UUID, source: String): Unit = importSnapshot(id, source, bindings.keys)
+
+    /**
+     * Сливает ровно согласованный набор [fieldIds]. Остальные поля существующей строки сохраняются.
+     * Для нового объекта обработчик создания должен вернуть нейтральные значения пропущенных CRDT.
+     */
+    public fun importSnapshot(id: UUID, source: String, fieldIds: Set<String>) {
+        val selected = selectFields(fieldIds)
         val snapshot = jsonObject(source, "type", "id", "creation", "fields")
         require(snapshot.string("type") == entity.entityType && parseUuid(snapshot.string("id")) == id) {
             "Снимок относится к другой сущности."
         }
         val creation = parseCrdtCreation(snapshot.getValue("creation").toString()).toString()
         val fields = snapshot["fields"] as? JsonObject ?: throw IllegalArgumentException("Ожидается объект fields.")
-        require(fields.keys == bindings.keys) { "Полный снимок должен содержать все зарегистрированные поля." }
-        val imports = bindings.map { (key, binding) -> binding.prepare(id, creation, fields.getValue(key).toString()) }
+        require(fields.keys == selected.keys) { "Снимок должен содержать согласованный набор полей." }
+        val imports = selected.map { (key, binding) -> binding.prepare(id, creation, fields.getValue(key).toString()) }
         imports.forEach { it(adapter) }
+    }
+
+    private fun selectFields(fieldIds: Set<String>): Map<String, Binding<T, *, *, *>> {
+        val requested = fieldIds.toSet()
+        require(requested.isNotEmpty() && bindings.keys.containsAll(requested)) {
+            "Профиль снимка должен содержать зарегистрированные ID CRDT-полей."
+        }
+        return bindings.filterKeys { it in requested }
     }
 
     private fun bind(member: Field, annotation: ReplicatedCrdt): Binding<T, *, *, *> {

@@ -3,6 +3,12 @@ package io.github.radonious.replicanto.springexample;
 import io.github.radonious.replicanto.OrSet;
 import io.github.radonious.replicanto.OrSetSnapshotJson;
 import io.github.radonious.replicanto.postgres.AutomaticOrSet;
+import io.github.radonious.replicanto.postgres.CrdtState;
+import io.github.radonious.replicanto.postgres.HibernateOrSetAdapter;
+import io.github.radonious.replicanto.postgres.JpaOrSetField;
+import io.github.radonious.replicanto.postgres.JpaOrSetRegistry;
+import io.github.radonious.replicanto.postgres.JpaOrSetSnapshot;
+import io.github.radonious.replicanto.postgres.JpaReplicatedEntity;
 import io.github.radonious.replicanto.postgres.ReplicatedEntity;
 import io.github.radonious.replicanto.postgres.ReplicatedOrSet;
 import jakarta.persistence.Column;
@@ -14,6 +20,7 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import org.flywaydb.core.Flyway;
+import org.hibernate.Session;
 import org.hibernate.SessionFactory;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.boot.MetadataSources;
@@ -33,6 +40,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -40,6 +48,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AutomaticOrSetLifecycleTest {
     private static final String JDBC_URL = System.getenv()
             .getOrDefault("REPLICANTO_JDBC_A_URL", "jdbc:postgresql://127.0.0.1:55433/replicanto");
+    private static final String PEER_URL = System.getenv()
+            .getOrDefault("REPLICANTO_JDBC_B_URL", "jdbc:postgresql://127.0.0.1:55434/replicanto");
     private static SessionFactory factory;
     private static Flyway flyway;
     private static String schema;
@@ -54,15 +64,23 @@ class AutomaticOrSetLifecycleTest {
     }
 
     private static Flyway migration(String schema) {
-        return Flyway.configure().dataSource(JDBC_URL, "replicanto", "replicanto_local")
+        return migration(JDBC_URL, schema);
+    }
+
+    private static Flyway migration(String url, String schema) {
+        return Flyway.configure().dataSource(url, "replicanto", "replicanto_local")
                 .schemas(schema).locations("classpath:db/replicanto").cleanDisabled(false).load();
     }
 
     private static void createTable(String schemaSql, String table, String key, String labels) throws SQLException {
+        createTable(JDBC_URL, schemaSql, table, key, labels);
+    }
+
+    private static void createTable(String url, String schemaSql, String table, String key, String labels) throws SQLException {
         var target = schemaSql + "." + table;
         // Миграция читает id из записи триггера независимо от имени ключа в Hibernate.
         var triggerKey = key.equals("id") ? "" : ", id uuid generated always as (" + key + ") stored";
-        try (var db = DriverManager.getConnection(JDBC_URL, "replicanto", "replicanto_local"); var sql = db.createStatement()) {
+        try (var db = DriverManager.getConnection(url, "replicanto", "replicanto_local"); var sql = db.createStatement()) {
             sql.execute("create table " + target + " (" + key + " uuid primary key, name text, status text, "
                     + labels + " jsonb not null" + triggerKey + ")");
             sql.execute("create trigger review_ticket_identity after insert or delete or update of " + key + " on "
@@ -71,16 +89,22 @@ class AutomaticOrSetLifecycleTest {
     }
 
     private static SessionFactory openFactory(String schema, boolean quoteIdentifiers) {
+        return openFactory(JDBC_URL, schema, "A", quoteIdentifiers);
+    }
+
+    private static SessionFactory openFactory(String url, String schema, String replicaId, boolean quoteIdentifiers) {
         var registry = new StandardServiceRegistryBuilder(
-                new BootstrapServiceRegistryBuilder().applyIntegrator(new AutomaticOrSet("A")).build())
-                .applySetting("jakarta.persistence.jdbc.url", JDBC_URL)
+                new BootstrapServiceRegistryBuilder().applyIntegrator(new AutomaticOrSet(replicaId)).build())
+                .applySetting("jakarta.persistence.jdbc.url", url)
                 .applySetting("jakarta.persistence.jdbc.user", "replicanto")
                 .applySetting("jakarta.persistence.jdbc.password", "replicanto_local")
                 .applySetting("hibernate.jdbc.batch_size", 20)
                 .applySetting("hibernate.globally_quoted_identifiers", quoteIdentifiers)
                 .applySetting("hibernate.default_schema", schema).build();
         try {
-            return new MetadataSources(registry).addAnnotatedClass(Ticket.class).buildMetadata().buildSessionFactory();
+            return new MetadataSources(registry).addAnnotatedClass(Ticket.class).addAnnotatedClass(CrdtState.class)
+                    .addAnnotatedClassName("io.github.radonious.replicanto.postgres.AppliedOperation")
+                    .buildMetadata().buildSessionFactory();
         } catch (RuntimeException failure) {
             StandardServiceRegistryBuilder.destroy(registry);
             throw failure;
@@ -91,6 +115,96 @@ class AutomaticOrSetLifecycleTest {
     static void stop() {
         if (factory != null) factory.close();
         if (flyway != null) flyway.clean();
+    }
+
+    @Test
+    void initializesExistingRowsAndRollsBackRegistrationTogetherWithSnapshot() throws SQLException {
+        var existing = UUID.randomUUID();
+        var empty = UUID.randomUUID();
+        try (var db = DriverManager.getConnection(JDBC_URL, "replicanto", "replicanto_local")) {
+            db.setAutoCommit(false);
+            try (var sql = db.createStatement()) {
+                sql.execute("alter table " + schema + ".review_ticket disable trigger review_ticket_identity");
+                sql.execute("insert into " + schema + ".review_ticket(id, labels) values ('" + existing
+                        + "', '[\"urgent\"]'), ('" + empty + "', '[]')");
+                sql.execute("alter table " + schema + ".review_ticket enable trigger review_ticket_identity");
+            }
+            db.commit();
+        }
+
+        try (var session = factory.openSession()) {
+            assertThrows(IllegalStateException.class,
+                    () -> AutomaticOrSet.initializeExisting(session, Ticket.class, existing, "labels"));
+            var transaction = session.beginTransaction();
+            assertTrue(AutomaticOrSet.initializeExisting(session, Ticket.class, existing, "labels"));
+            transaction.rollback();
+        }
+
+        factory.inTransaction(session -> {
+            for (var table : Set.of("replicanto_entity", "replicanto_crdt_state")) {
+                assertEquals(0L, session.createNativeQuery("select count(*) from " + schema + "." + table
+                                + " where entity_id = :id", Long.class).setParameter("id", existing).getSingleResult());
+            }
+            assertTrue(AutomaticOrSet.initializeExisting(session, Ticket.class, existing, "labels"));
+            assertTrue(AutomaticOrSet.initializeExisting(session, Ticket.class, empty, "labels"));
+        });
+        String original = snapshot(existing);
+        factory.inTransaction(session ->
+                assertFalse(AutomaticOrSet.initializeExisting(session, Ticket.class, existing, "labels")));
+        assertEquals(original, snapshot(existing));
+        assertStored(existing, Set.of("urgent"));
+        assertStored(empty, Set.of());
+
+        var peerSchema = "auto_peer_" + UUID.randomUUID().toString().replace("-", "");
+        var peerMigration = migration(PEER_URL, peerSchema);
+        peerMigration.migrate();
+        try {
+            createTable(PEER_URL, peerSchema, "review_ticket", "id", "labels");
+            try (var peer = openFactory(PEER_URL, peerSchema, "B", false)) {
+                var bootstrap = exportLabels(factory, "A", existing);
+                importLabels(peer, "B", bootstrap);
+                peer.inTransaction(session -> session.find(Ticket.class, existing).labels.add("backend"));
+                factory.inTransaction(session -> session.find(Ticket.class, existing).labels.remove("urgent"));
+                var fromA = exportLabels(factory, "A", existing);
+                importLabels(factory, "A", exportLabels(peer, "B", existing));
+                importLabels(peer, "B", fromA);
+                assertStored(existing, Set.of("backend"));
+                assertStored(peer, peerSchema, "review_ticket", "id", "labels", existing, Set.of("backend"));
+                assertEquals(exportLabels(factory, "A", existing), exportLabels(peer, "B", existing));
+            }
+        } finally {
+            peerMigration.clean();
+        }
+    }
+
+    private static JpaOrSetField<Ticket, String> labels(Session session) {
+        var meta = session.getMetamodel();
+        var mapping = JpaReplicatedEntity.fromAnnotations(meta, Ticket.class, entity -> "{}",
+                (uuid, creation) -> new Ticket(uuid));
+        return JpaOrSetField.fromAnnotatedStrings(meta, mapping, "labels", ticket -> ticket.labels,
+                (ticket, values) -> ticket.labels = values);
+    }
+
+    private static JpaOrSetSnapshot<String> exportLabels(SessionFactory source, String replica, UUID id) {
+        return source.fromTransaction(session -> {
+            var field = labels(session);
+            var adapter = new HibernateOrSetAdapter(session, replica, new JpaOrSetRegistry(session.getMetamodel(), field));
+            return adapter.exportSnapshot(field, id);
+        });
+    }
+
+    private static void importLabels(SessionFactory target, String replica, JpaOrSetSnapshot<String> snapshot) {
+        target.inTransaction(session -> {
+            var field = labels(session);
+            var adapter = new HibernateOrSetAdapter(session, replica, new JpaOrSetRegistry(session.getMetamodel(), field));
+            adapter.importSnapshot(field, snapshot);
+        });
+    }
+
+    private static String snapshot(UUID id) {
+        return factory.fromTransaction(session -> session.createNativeQuery(
+                "select cast(snapshot as text) from " + schema + ".replicanto_crdt_state where entity_id = :id",
+                String.class).setParameter("id", id).getSingleResult());
     }
 
     @Test

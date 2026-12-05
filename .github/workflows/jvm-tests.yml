@@ -14,6 +14,20 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.value }}
+    services:
+      postgres:
+        image: postgres:17.12
+        env:
+          POSTGRES_DB: replicanto
+          POSTGRES_USER: replicanto
+          POSTGRES_PASSWORD: replicanto_local
+        ports:
+          - 55433:5432
+        options: >-
+          --health-cmd "pg_isready -U replicanto -d replicanto"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v6
         with:
@@ -37,7 +51,10 @@ jobs:
           echo "value=$version" >> "$GITHUB_OUTPUT"
           echo "ORG_GRADLE_PROJECT_replicantoVersion=$version" >> "$GITHUB_ENV"
       - name: Build, check the JVM ABI and stage the library
-        run: sh ./gradlew --no-daemon build checkKotlinAbi publishReplicantoPublicationToVerificationRepository
+        run: >-
+          sh ./gradlew --no-daemon build checkKotlinAbi
+          publishReplicantoPublicationToVerificationRepository
+          :replicanto-hibernate:publishHibernatePublicationToVerificationRepository
       - name: Test the shared offline text session
         run: sh ./gradlew --no-daemon -p examples/offline-note jvmTest
       - name: Test independent Java and Kotlin consumers
@@ -45,6 +62,13 @@ jobs:
           consumer_dir="$(mktemp -d)"
           cp -R examples/quickstart/. "$consumer_dir/"
           sh ./gradlew --no-daemon -p "$consumer_dir" "-PreplicantoRepository=$PWD/build/verification-repository" test
+      - name: Test the independently staged Hibernate adapter
+        env:
+          ORG_GRADLE_PROJECT_replicantoRepository: ${{ github.workspace }}/build/verification-repository
+        run: |
+          consumer_dir="$(mktemp -d)"
+          cp -R examples/replicanto-spring-boot examples/replicanto-postgres "$consumer_dir/"
+          sh ./gradlew --no-daemon -p "$consumer_dir/replicanto-spring-boot" test --tests '*AutomaticOrSetTest'
 
   publish:
     needs: test
@@ -59,6 +83,20 @@ jobs:
     env:
       ORG_GRADLE_PROJECT_replicantoVersion: ${{ needs.test.outputs.version }}
       ORG_GRADLE_PROJECT_replicantoPackagesRepository: ${{ github.repository }}
+    services:
+      postgres:
+        image: postgres:17.12
+        env:
+          POSTGRES_DB: replicanto
+          POSTGRES_USER: replicanto
+          POSTGRES_PASSWORD: replicanto_local
+        ports:
+          - 55433:5432
+        options: >-
+          --health-cmd "pg_isready -U replicanto -d replicanto"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v6
         with:
@@ -73,30 +111,68 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
+          tasks=()
           if [[ "$GITHUB_REF" == refs/heads/main ]]; then
             latest="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
             if [[ "$latest" != "$GITHUB_SHA" ]]; then
               echo "A newer commit is on main. Skipping this snapshot."
               exit 0
             fi
+            tasks=(publishReplicantoPublicationToGitHubPackagesRepository
+              :replicanto-hibernate:publishHibernatePublicationToGitHubPackagesRepository)
           else
             version="$ORG_GRADLE_PROJECT_replicantoVersion"
             repo="https://maven.pkg.github.com/$GITHUB_REPOSITORY"
-            status="$(curl -sS --retry 2 -o /dev/null -w '%{http_code}' --user "$GITHUB_ACTOR:$GH_TOKEN" \
-              "$repo/io/github/radonious/replicanto/$version/replicanto-$version.pom")"
-            if [[ "$status" != 404 ]]; then
-              echo "::error::Expected HTTP 404 for a new fixed version, got $status"
-              exit 1
-            fi
+            pom="$(mktemp)"
+            for artifact in replicanto replicanto-hibernate; do
+              status="$(curl -sS --retry 2 -o "$pom" -w '%{http_code}' --user "$GITHUB_ACTOR:$GH_TOKEN" \
+                "$repo/io/github/radonious/$artifact/$version/$artifact-$version.pom")"
+              case "$status" in
+                404)
+                  if [[ "$artifact" == replicanto ]]; then
+                    tasks+=(publishReplicantoPublicationToGitHubPackagesRepository)
+                  else
+                    tasks+=(:replicanto-hibernate:publishHibernatePublicationToGitHubPackagesRepository)
+                  fi
+                  ;;
+                200)
+                  python3 - "$pom" "$artifact" "$version" "$GITHUB_SHA" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          path, artifact, version, commit = sys.argv[1:]
+          pom = ET.parse(path).getroot()
+          namespace = {"m": "http://maven.apache.org/POM/4.0.0"}
+          expected = {
+              "m:groupId": "io.github.radonious",
+              "m:artifactId": artifact,
+              "m:version": version,
+              "m:scm/m:tag": commit,
+          }
+          if any(pom.findtext(name, namespaces=namespace) != value for name, value in expected.items()):
+              sys.exit(f"The existing fixed package {artifact}:{version} does not match commit {commit}")
+          PY
+                  ;;
+                *)
+                  echo "::error::Unexpected HTTP $status for $artifact:$version"
+                  exit 1
+                  ;;
+              esac
+            done
           fi
-          echo "publish=true" >> "$GITHUB_OUTPUT"
+          echo "tasks=${tasks[*]}" >> "$GITHUB_OUTPUT"
+          echo "verify=true" >> "$GITHUB_OUTPUT"
       - name: Publish to GitHub Packages
-        if: steps.target.outputs.publish == 'true'
+        if: steps.target.outputs.tasks != ''
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: sh ./gradlew --no-daemon publishReplicantoPublicationToGitHubPackagesRepository
+          PUBLICATION_TASKS: ${{ steps.target.outputs.tasks }}
+        shell: bash
+        run: |
+          read -r -a tasks <<< "$PUBLICATION_TASKS"
+          sh ./gradlew --no-daemon "${tasks[@]}"
       - name: Verify the published dependency
-        if: steps.target.outputs.publish == 'true'
+        if: steps.target.outputs.verify == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -104,3 +180,13 @@ jobs:
           cp -R examples/quickstart/. "$consumer_dir/"
           sh ./gradlew --no-daemon --refresh-dependencies -p "$consumer_dir" \
             "-PreplicantoRepository=https://maven.pkg.github.com/$GITHUB_REPOSITORY" test
+      - name: Verify the published Hibernate adapter with PostgreSQL
+        if: steps.target.outputs.verify == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ORG_GRADLE_PROJECT_replicantoRepository: https://maven.pkg.github.com/${{ github.repository }}
+        run: |
+          consumer_dir="$(mktemp -d)"
+          cp -R examples/replicanto-spring-boot examples/replicanto-postgres "$consumer_dir/"
+          sh ./gradlew --no-daemon --refresh-dependencies -p "$consumer_dir/replicanto-spring-boot" \
+            test --tests '*AutomaticOrSetTest'

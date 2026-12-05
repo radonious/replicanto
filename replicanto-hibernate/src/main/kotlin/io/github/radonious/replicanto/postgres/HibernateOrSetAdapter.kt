@@ -1,11 +1,18 @@
 package io.github.radonious.replicanto.postgres
 
 import io.github.radonious.replicanto.OrSet
+import io.github.radonious.replicanto.OrSetDelta
+import io.github.radonious.replicanto.OrSetSnapshot
+import io.github.radonious.replicanto.OrSetSnapshotJson
+import io.github.radonious.replicanto.OrSetTag
 import jakarta.persistence.EntityManager
 import jakarta.persistence.PersistenceException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.security.MessageDigest
+import java.util.HexFormat
 import java.util.UUID
 
 public enum class CommandResult {
@@ -63,6 +70,46 @@ public class HibernateOrSetAdapter(
 
     public fun <T : Any, E> read(field: JpaOrSetField<T, E>, entityId: UUID): Set<E>? =
         adapter.read(field.crdt, entityId)
+
+    /**
+     * Сохраняет весь список [labels] относительно доверенного снимка [observed], выданного при открытии формы.
+     * Удаляет только теги, которые были активны в этом снимке. Повтор с тем же [operationId] идемпотентен.
+     */
+    public fun <T : Any> setLabels(
+        field: JpaOrSetField<T, String>,
+        entityId: UUID,
+        operationId: UUID,
+        observed: JpaOrSetSnapshot<String>,
+        labels: Set<String>,
+    ): CommandResult {
+        require(observed.entityType == field.entity.entityType && observed.entityId == entityId &&
+            observed.fieldId == field.fieldId) { "Исходный снимок относится к другой сущности или полю." }
+
+        val byTag = compareBy<OrSetTag>({ it.replicaId }, { it.counter })
+        val baseline = OrSetSnapshot(
+            observed.state.additions.sortedWith(compareBy(byTag) { it.tag }).toSet(),
+            observed.state.removedTags.sortedWith(byTag).toSet(),
+        )
+        val target = labels.toSortedSet()
+        val active = baseline.additions.filter { it.tag !in baseline.removedTags }
+        val visible = active.map { it.element }.toSet()
+        val removals = active.filter { it.element !in target }.map { it.tag }.toSet()
+        val additions = target.filter { it !in visible }
+        val encoded = OrSetSnapshotJson(field.elementSerializer).encode(baseline)
+        val digest = MessageDigest.getInstance("SHA-256").digest(encoded.encodeToByteArray())
+        val params = buildJsonObject {
+            put("observed", HexFormat.of().formatHex(digest))
+            put("labels", kotlinx.serialization.json.JsonArray(
+                target.map { Json.encodeToJsonElement(field.elementSerializer, it) },
+            ))
+        }
+        return change(field, entityId, operationId, "set-labels", params) { set ->
+            // Проверяем, что снимок формы входит в историю этой строки под блокировкой.
+            set.deltaSince(baseline)
+            check(set.mergeDelta(OrSetDelta(emptySet(), removals)))
+            additions.forEach(set::add)
+        }
+    }
 
     /** Читает снимок и данные создания из БД в свежем контексте чтения. */
     public fun <T : Any, E> exportSnapshot(field: JpaOrSetField<T, E>, entityId: UUID): JpaOrSetSnapshot<E>? =

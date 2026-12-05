@@ -28,6 +28,16 @@ class OfflineTextSessionTest {
     }
 
     @Test
+    fun savesRangeReplacementOnce() {
+        val saved = mutableListOf<String>()
+        val note = OfflineTextSession("A", null) { saved.add(it) }
+        note.insert(0, "а🌍б")
+        note.replace(1, 2, "X")
+        assertEquals(2, saved.size)
+        assertEquals("аXб", OfflineTextSession("A", saved.last()).read())
+    }
+
+    @Test
     fun restoresOfflineChangesBeforeExchangeAndMergesThreeClients() {
         var saved: String? = null
         val server = OfflineTextSession("server", null) {}

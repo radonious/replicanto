@@ -33,6 +33,10 @@ public class OfflineTextSession @Throws(IllegalArgumentException::class, Illegal
     @Throws(IllegalArgumentException::class, IllegalStateException::class)
     public fun remove(from: Int, until: Int): Unit = change { it.remove(from, until) }
 
+    /** Заменяет диапазон кодовых точек и сохраняет локальный снимок одним действием. */
+    @Throws(IllegalArgumentException::class, IllegalStateException::class)
+    public fun replace(from: Int, until: Int, text: String): Unit = change { it.replace(from, until, text) }
+
     /** Возвращает снимок для одного цикла обмена с сервером. */
     public fun snapshot(): String = codec.encode(state.snapshot())
 

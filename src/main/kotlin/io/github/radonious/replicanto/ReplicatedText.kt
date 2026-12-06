@@ -21,14 +21,7 @@ public class ReplicatedText(private val replicaId: String) {
     public fun insert(index: Int, text: String): Unit {
         val visible = visibleEntries()
         require(index in 0..visible.size) { "Insert index is out of bounds." }
-        val symbols = text.splitCodePoints()
-        check(symbols.size.toLong() <= Long.MAX_VALUE - clock) { "Text clock is exhausted." }
-        var previous = visible.getOrNull(index - 1)?.id
-        for (symbol in symbols) {
-            val id = TextId(++clock, replicaId)
-            entries[id] = TextEntry(id, previous, symbol)
-            previous = id
-        }
+        insertAfter(visible.getOrNull(index - 1)?.id, validatedSymbols(text))
     }
 
     /** Удаляет видимые кодовые точки в диапазоне от [from] до [until], не включая конец. */
@@ -36,6 +29,34 @@ public class ReplicatedText(private val replicaId: String) {
         val visible = visibleEntries()
         require(from in 0..until && until <= visible.size) { "Remove range is out of bounds." }
         for (entry in visible.subList(from, until)) removed.add(entry.id)
+    }
+
+    /**
+     * Заменяет диапазон кодовых точек [from, until) за один вызов.
+     * Новые символы получают новые идентификаторы даже при совпадении текста.
+     * При ошибке проверки диапазона, текста или счётчика состояние сохраняется.
+     */
+    public fun replace(from: Int, until: Int, text: String): Unit {
+        val visible = visibleEntries()
+        require(from in 0..until && until <= visible.size) { "Replace range is out of bounds." }
+        val symbols = validatedSymbols(text)
+        for (entry in visible.subList(from, until)) removed.add(entry.id)
+        insertAfter(visible.getOrNull(from - 1)?.id, symbols)
+    }
+
+    private fun validatedSymbols(text: String): List<String> {
+        val symbols = text.splitCodePoints()
+        check(symbols.size.toLong() <= Long.MAX_VALUE - clock) { "Text clock is exhausted." }
+        return symbols
+    }
+
+    private fun insertAfter(anchor: TextId?, symbols: List<String>) {
+        var previous = anchor
+        for (symbol in symbols) {
+            val id = TextId(++clock, replicaId)
+            entries[id] = TextEntry(id, previous, symbol)
+            previous = id
+        }
     }
 
     /** Собирает видимый текст. */

@@ -369,6 +369,61 @@ class DecemberActiveActiveTest {
         }
     }
 
+    @Test
+    fun replacingAWriterAfterRestoringAnOldSnapshotAvoidsTagReuse() {
+        ActiveActiveStand(evidence.resolve("replace-writer")).use { stand ->
+            stand.start()
+            val (a, b) = stand.nodes
+            val route = "/teams/$teamId/snapshot"
+            a.createTeam(create)
+            val backup = a.export()
+            val localOnlyId = UUID(0, 202)
+            val localOnlyPath = "/teams/$localOnlyId"
+            a.request("POST", "/teams",
+                """{"id":"$localOnlyId","operationId":"${UUID(0, 203)}","name":"Локальные данные","incidentId":"closed"}""")
+            a.request("POST", "$localOnlyPath/close",
+                """{"operationId":"${UUID(0, 204)}","incidentId":"closed"}""")
+            val localOnlyBackup = a.request("GET", "$localOnlyPath/snapshot")
+            b.request("PUT", route, backup)
+            a.request("POST", "/teams/$teamId/activate",
+                """{"operationId":"$activate","incidentId":"kept-on-B"}""")
+            a.incident("close", firstClose)
+            b.request("PUT", route, a.export())
+            val latest = b.export()
+            assertEquals(setOf("kept-on-B"), b.view().activeIncidents)
+
+            a.stop()
+            a.db.clean()
+            a.start()
+            a.request("PUT", route, backup)
+            a.request("POST", "/teams/$teamId/activate",
+                """{"operationId":"$activate","incidentId":"conflicting-addition"}""")
+            val error = b.request("PUT", route, a.export(), expect = 400)
+            assertTrue("Conflicting additions for tag" in error)
+            assertEquals(latest, b.export())
+
+            a.stop()
+            a.db.clean()
+            a.start("A-new")
+            a.request("PUT", route, latest)
+            a.request("PUT", "$localOnlyPath/snapshot", localOnlyBackup)
+            val localOnly = a.db.state().snapshots.single { it.teamId == localOnlyId }.state
+            assertEquals(setOf(OrSetTag("A", 1)), localOnly.removedTags)
+            b.request("PUT", "$localOnlyPath/snapshot", a.request("GET", "$localOnlyPath/snapshot"))
+            assertEquals(localOnly, b.db.state().snapshots.single { it.teamId == localOnlyId }.state)
+            a.request("POST", "/teams/$teamId/activate",
+                """{"operationId":"$activate","incidentId":"new-after-recovery"}""")
+            b.request("PUT", route, a.export())
+            val stored = a.db.state().snapshots.single { it.teamId == teamId }.state
+            assertEquals(setOf(OrSetTag("A", 1)), stored.removedTags)
+            assertEquals(setOf(OrSetTag("A", 1), OrSetTag("A", 2), OrSetTag("A-new", 1)),
+                stored.additions.map { it.tag }.toSet())
+            assertEquals(setOf("kept-on-B", "new-after-recovery"), a.view().activeIncidents)
+            assertEquals(a.view(), b.view())
+            assertEquals(stored, b.db.state().snapshots.single { it.teamId == teamId }.state)
+        }
+    }
+
     private fun ActiveActiveStand.ReplicaNode.checkpoint(
         step: Int,
         expected: Expected?,

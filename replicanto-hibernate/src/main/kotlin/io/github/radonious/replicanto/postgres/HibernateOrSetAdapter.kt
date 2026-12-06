@@ -95,7 +95,7 @@ public class HibernateOrSetAdapter(
         val visible = active.map { it.element }.toSet()
         val removals = active.filter { it.element !in target }.map { it.tag }.toSet()
         val additions = target.filter { it !in visible }
-        val encoded = OrSetSnapshotJson(field.elementSerializer).encode(baseline)
+        val encoded = OrSetSnapshotJson.forStrings().encode(baseline)
         val digest = MessageDigest.getInstance("SHA-256").digest(encoded.encodeToByteArray())
         val params = buildJsonObject {
             put("observed", HexFormat.of().formatHex(digest))

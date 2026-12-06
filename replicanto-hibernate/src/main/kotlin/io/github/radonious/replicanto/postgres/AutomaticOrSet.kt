@@ -4,10 +4,12 @@ import io.github.radonious.replicanto.OrSet
 import io.github.radonious.replicanto.OrSetSnapshot
 import io.github.radonious.replicanto.OrSetSnapshotJson
 import kotlinx.serialization.json.Json
+import org.hibernate.Session
 import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.boot.Metadata
 import org.hibernate.boot.spi.BootstrapContext
 import org.hibernate.engine.spi.SessionFactoryImplementor
+import org.hibernate.engine.spi.SessionImplementor
 import org.hibernate.engine.spi.Status
 import org.hibernate.event.spi.EventType
 import org.hibernate.event.spi.FlushEntityEvent
@@ -81,7 +83,8 @@ public class AutomaticOrSet(private val replicaId: String) : Integrator {
             binding.entityName to ReplicatedSetEntity(
                 entity, annotation.type, sqlContext.format(binding.table.qualifiedTableName),
                 binding.identifier.columns.single().getQuotedName(dialect),
-                qualified(schema, "replicanto_crdt_state"), qualified(schema, "replicanto_replica_identity"), fields,
+                qualified(schema, "replicanto_crdt_state"), qualified(schema, "replicanto_replica_identity"),
+                qualified(schema, "replicanto_entity"), fields,
             )
         }.toMap()
         require(mappings.values.map { it.type }.toSet().size == mappings.size) {
@@ -98,13 +101,29 @@ public class AutomaticOrSet(private val replicaId: String) : Integrator {
         registry.appendListeners(EventType.PRE_UPDATE, listener)
         registry.prependListeners(EventType.MERGE, listener)
     }
+
+    public companion object {
+        /**
+         * Создаёт начальный снимок [fieldId] существующей строки [entityClass] по её видимому набору.
+         * Вызывайте внутри транзакции в свежей сессии, до загрузки сущности и начала независимых записей.
+         * Возвращает `true` при создании снимка и `false`, если снимок уже был сохранён.
+         */
+        @JvmStatic
+        public fun initializeExisting(session: Session, entityClass: Class<*>, id: UUID, fieldId: String): Boolean {
+            check(session.isJoinedToTransaction) { "Для инициализации OR-Set нужна активная транзакция." }
+            val listener = session.unwrap(SessionImplementor::class.java).factory.eventListenerRegistry
+                .getEventListenerGroup(EventType.POST_LOAD).listeners().filterIsInstance<OrSetEvents>().singleOrNull()
+            checkNotNull(listener) { "Для SessionFactory должен быть зарегистрирован AutomaticOrSet." }
+            return session.doReturningWork { listener.initializeExisting(it, entityClass, id, fieldId) }
+        }
+    }
 }
 
 private fun qualified(schema: String?, table: String): String = listOfNotNull(schema, table).joinToString(".")
 
 private data class ReplicatedSetEntity(
     val entityClass: Class<*>, val type: String, val table: String, val key: String, val states: String,
-    val identity: String, val fields: List<ReplicatedSetField>,
+    val identity: String, val registry: String, val fields: List<ReplicatedSetField>,
 )
 
 private data class ReplicatedSetField(val id: String, val member: Field, val index: Int, val column: String) {
@@ -142,6 +161,36 @@ private class OrSetEvents(
 ) : PersistEventListener, PreInsertEventListener, PostInsertEventListener, PostLoadEventListener, FlushEntityEventListener,
     PreUpdateEventListener, MergeEventListener {
     private val json = OrSetSnapshotJson.forStrings()
+
+    fun initializeExisting(connection: Connection, entityClass: Class<*>, id: UUID, fieldId: String): Boolean {
+        val mapping = requireNotNull(mappings.values.singleOrNull { it.entityClass == entityClass }) {
+            "Класс ${entityClass.name} не зарегистрирован для автоматического OR-Set."
+        }
+        val field = requireNotNull(mapping.fields.singleOrNull { it.id == fieldId }) {
+            "Поле $fieldId не зарегистрировано для автоматического OR-Set в ${entityClass.name}."
+        }
+        lock(connection, mapping, id)
+        if (readSnapshot(connection, mapping, id, field) != null) return false
+        val values = connection.prepareStatement(
+            "select cast(${field.column} as text) from ${mapping.table} where ${mapping.key} = ?",
+        ).use { statement ->
+            statement.setObject(1, id)
+            statement.executeQuery().use { rows ->
+                check(rows.next()) { "Реплицируемая сущность $id отсутствует." }
+                Json.decodeFromString<Set<String>>(checkNotNull(rows.getString(1)) { "Поле $fieldId содержит SQL NULL." })
+            }
+        }
+        checkIdentity(connection, mapping)
+        connection.prepareStatement(
+            "insert into ${mapping.registry} (entity_type, entity_id) values (?, ?) on conflict do nothing",
+        ).use { statement ->
+            statement.setString(1, mapping.type)
+            statement.setObject(2, id)
+            statement.executeUpdate()
+        }
+        writeSnapshot(connection, mapping, id, field, initialSnapshot(values))
+        return true
+    }
 
     override fun onPersist(event: PersistEvent) {
         val entity = event.`object`
@@ -296,18 +345,22 @@ private class OrSetEvents(
         connection: Connection, mapping: ReplicatedSetEntity, id: UUID, field: ReplicatedSetField, entity: Any,
         allowPending: Boolean = false,
     ): OrSetSnapshot<String> {
-        connection.prepareStatement(
-            "select snapshot from ${mapping.states} where entity_type = ? and entity_id = ? and field_id = ?",
-        ).use { statement ->
-            statement.target(mapping, id, field)
-            statement.executeQuery().use { rows ->
-                if (rows.next()) return json.decode(rows.getString(1))
-            }
-        }
+        readSnapshot(connection, mapping, id, field)?.let { return it }
         check(if (allowPending) field.tracked(entity).startedEmpty else field.read(entity).isEmpty()) {
             "Для непустого поля ${field.id} отсутствует снимок."
         }
         return OrSetSnapshot(emptySet(), emptySet())
+    }
+
+    private fun readSnapshot(
+        connection: Connection, mapping: ReplicatedSetEntity, id: UUID, field: ReplicatedSetField,
+    ): OrSetSnapshot<String>? = connection.prepareStatement(
+        "select snapshot from ${mapping.states} where entity_type = ? and entity_id = ? and field_id = ?",
+    ).use { statement ->
+        statement.target(mapping, id, field)
+        statement.executeQuery().use { rows ->
+            if (rows.next()) json.decode(rows.getString(1)) else null
+        }
     }
 
     private fun writeSnapshot(

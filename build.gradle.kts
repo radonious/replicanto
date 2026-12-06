@@ -58,6 +58,7 @@ publishing {
                 scm {
                     connection.set("scm:git:https://github.com/radonious/replicanto.git")
                     url.set("https://github.com/radonious/replicanto")
+                    tag.set(providers.environmentVariable("GITHUB_SHA"))
                 }
             }
         }

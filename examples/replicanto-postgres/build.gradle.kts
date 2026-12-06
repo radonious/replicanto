@@ -7,6 +7,21 @@ plugins {
 
 repositories {
     mavenCentral()
+    providers.gradleProperty("replicantoRepository").orNull?.let { repositoryLocation ->
+        maven {
+            url = uri(repositoryLocation)
+            content {
+                includeModule("io.github.radonious", "replicanto")
+                includeModule("io.github.radonious", "replicanto-hibernate")
+            }
+            if (url.host == "maven.pkg.github.com") {
+                credentials {
+                    username = providers.environmentVariable("GITHUB_ACTOR").orNull
+                    password = providers.environmentVariable("GITHUB_TOKEN").orNull
+                }
+            }
+        }
+    }
 }
 
 application {
@@ -18,8 +33,9 @@ kotlin {
 }
 
 dependencies {
-    implementation("io.github.radonious:replicanto:0.1.0-SNAPSHOT")
-    api("io.github.radonious:replicanto-hibernate:0.1.0-SNAPSHOT")
+    val replicantoVersion = providers.gradleProperty("replicantoVersion").getOrElse("0.1.0-SNAPSHOT")
+    implementation("io.github.radonious:replicanto:$replicantoVersion")
+    api("io.github.radonious:replicanto-hibernate:$replicantoVersion")
     implementation("org.hibernate.orm:hibernate-core:7.2.1.Final")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
     implementation("org.flywaydb:flyway-database-postgresql:11.20.0")

@@ -99,7 +99,30 @@ properties.put("hibernate.integrator_provider",
 
 В Spring Boot-примере класс `Project` объявляет тип, таблицу и имя ограничения первичного ключа через `@ReplicatedEntity`. Поле `labels` объявляет стабильный ID через `@ReplicatedOrSet`. Дескриптор класса создаёт `JpaReplicatedEntity.fromAnnotations`, а `JpaOrSetField.fromAnnotatedStrings` связывает аннотированный JPA-атрибут `Set<String>` с чтением и обновлением поля. Приложение передаёт обработчики создания сущности при первой доставке. Стабильные ID сохраняются в снимках и журнале, поэтому при переименовании свойств оставляйте их прежними.
 
-Для собственного Spring Boot-приложения возьмите модуль `replicanto-hibernate` из исходного архива интеграций. Координата `io.github.radonious:replicanto` публикует ядро CRDT.
+Для загрузки опубликованного модуля добавьте репозиторий GitHub Packages и зависимость на адаптер. В примере используется SNAPSHOT из `main`. Для фиксированной версии укажите версию выпуска, в котором опубликованы оба пакета.
+
+```kotlin
+repositories {
+    mavenCentral()
+    maven {
+        url = uri("https://maven.pkg.github.com/radonious/replicanto")
+        credentials {
+            username = providers.environmentVariable("GITHUB_ACTOR").orNull
+            password = providers.environmentVariable("GITHUB_TOKEN").orNull
+        }
+        content {
+            includeModule("io.github.radonious", "replicanto")
+            includeModule("io.github.radonious", "replicanto-hibernate")
+        }
+    }
+}
+
+dependencies {
+    implementation("io.github.radonious:replicanto-hibernate:0.1.0-SNAPSHOT")
+}
+```
+
+Ядро подключается транзитивно в той же версии. Для сборки из исходников возьмите модуль `replicanto-hibernate` из архива интеграций.
 
 Включите в JPA-сканирование пакеты приложения и служебных сущностей адаптера. Например, в Spring Boot 4 для собственной сущности `Ticket` используйте:
 

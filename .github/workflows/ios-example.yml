@@ -41,6 +41,20 @@ jobs:
         env:
           REPLICANTO_VERIFY_NOTE: '1'
         run: sh examples/offline-note/ios/build-simulator.sh
+      - name: Prepare PostgreSQL 17 on the Intel runner
+        if: inputs.require_android
+        run: |
+          work="$RUNNER_TEMP/replicanto-postgres"
+          archive="$work/postgres.dmg"
+          mkdir -p "$work/volume"
+          curl --fail --location --retry 3 --max-time 180 \
+            --output "$archive" \
+            https://github.com/PostgresApp/PostgresApp/releases/download/v2.9.7/Postgres-2.9.7-17.dmg
+          printf '%s  %s\n' 'e1f45cf63f2dfc4120e9ef3caae7ffe70dade56d54b9f0e00235dce347f847c9' "$archive" | shasum -a 256 -c -
+          hdiutil attach -quiet -readonly -nobrowse -mountpoint "$work/volume" "$archive"
+          postgres="$work/volume/Postgres.app/Contents/Versions/17/bin"
+          "$postgres/postgres" --version
+          printf 'REPLICANTO_POSTGRES_BIN=%s\n' "$postgres" >> "$GITHUB_ENV"
       - name: Verify the shared note through PostgreSQL
         env:
           REPLICANTO_VERIFY_ANDROID: ${{ inputs.require_android && '1' || '0' }}

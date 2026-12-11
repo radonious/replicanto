@@ -28,24 +28,37 @@ Workflow `Documentation` собирает сайт в pull request. После �
 
 ## Выпуск пакетов
 
-Workflow `JVM tests and packages` сначала проверяет ядро и подключение через тестовый Maven-репозиторий в чистом проекте. После успешной проверки он публикует SNAPSHOT из `main` или фиксированную версию по тегу `v<версия>`, затем повторяет потребительские тесты через GitHub Packages. Для публикации workflow использует встроенный `GITHUB_TOKEN`.
+Workflow `JVM tests and packages` собирает `io.github.radonious:replicanto` и `io.github.radonious:replicanto-hibernate` с одной версией. Адаптер подтягивает ядро транзитивно. Сначала workflow проверяет пакеты из проверочного Maven-репозитория в независимых проектах. Затем он публикует SNAPSHOT из `main` или фиксированную версию по тегу `v<версия>` и повторяет проверки через GitHub Packages. В CI используется встроенный `GITHUB_TOKEN`. [Подключение адаптера](../integrations/hibernate.md)
 
-
-Публикуемый модуль — `io.github.radonious:replicanto`. GitHub Packages получает JVM JAR, JAR с исходниками, Maven POM и метаданные Gradle. Оба JAR включают `META-INF/LICENSE`. JVM-артефакт требует Java 25. Примеры Spring Boot, PostgreSQL и Kotlin Multiplatform запускаются из исходников репозитория.
+GitHub Packages получает JVM JAR, JAR с исходниками, Maven POM и метаданные Gradle обоих модулей. Для подключения нужна Java 25. Примеры Spring Boot, PostgreSQL и Kotlin Multiplatform запускаются из исходников репозитория.
 
 Для проверки фиксированной версии до выпуска выполните из корня репозитория:
 
 ```sh
-version=0.1.0-alpha.1
+version=0.1.1-alpha.1
 sh ./gradlew --no-daemon "-PreplicantoVersion=$version" \
-  build checkKotlinAbi publishReplicantoPublicationToVerificationRepository
+  build checkKotlinAbi \
+  publishReplicantoPublicationToVerificationRepository \
+  :replicanto-hibernate:publishHibernatePublicationToVerificationRepository
+verification_repo="$PWD/build/verification-repository"
 consumer_dir="$(mktemp -d)"
-cp examples/quickstart/build.gradle.kts examples/quickstart/settings.gradle.kts "$consumer_dir/"
-cp -R examples/quickstart/src "$consumer_dir/"
-sh ./gradlew --no-daemon -p "$consumer_dir" \
-  "-PreplicantoVersion=$version" "-PreplicantoRepository=$PWD/build/verification-repository" test
+for example in quickstart replicanto-spring-boot replicanto-postgres; do
+  mkdir "$consumer_dir/$example"
+  cp -R "examples/$example/build.gradle.kts" "examples/$example/settings.gradle.kts" \
+    "examples/$example/src" "$consumer_dir/$example/"
+done
+sh ./gradlew --no-daemon -p "$consumer_dir/quickstart" \
+  "-PreplicantoVersion=$version" "-PreplicantoRepository=$verification_repo" test
 ```
 
-Команды проверяют сборку, метаданные и установку фиксированной версии без авторизации в GitHub. Для выпуска отправьте тег `v<версия>` на проверенный коммит. Actions проверит, что координаты свободны, опубликует пакет и повторит тесты потребителей уже через GitHub Packages. Успешный запуск `publish` подтверждает выпуск.
+Для проверки Hibernate запустите PostgreSQL по [инструкции стенда](../integrations/hibernate.md#spring-boot) и выполните из того же терминала:
+
+```sh
+sh ./gradlew --no-daemon -p "$consumer_dir/replicanto-spring-boot" \
+  "-PreplicantoVersion=$version" "-PreplicantoRepository=$verification_repo" \
+  test --tests '*AutomaticOrSetTest'
+```
+
+Обе проверки берут пакеты из локального Maven-репозитория. Для выпуска отправьте тег `v<версия>` на проверенный коммит. Actions опубликует отсутствующие пакеты, проверит принадлежность уже опубликованных фиксированных пакетов тому же коммиту и заново выполнит потребительские тесты через GitHub Packages. Успешные шаги `Verify the published dependency` и `Verify the published Hibernate adapter with PostgreSQL` подтверждают установку обеих зависимостей. Запись GitHub Releases создаётся отдельно от публикации Maven-пакетов.
 
 Приёмка JVM-пакета в чистом проекте прогоняет публичные операции, кодеки и слияние всех шести CRDT из Java и Kotlin. Перед выпуском проверьте также сборку сайта с руководствами и сквозные сценарии из релизного коммита: четыре реплики OR-Set, Spring Boot с аннотированными полями и общую заметку на трёх клиентах.

@@ -2,12 +2,18 @@
 
 Replicanto — библиотека для Java и Kotlin, которая объединяет независимые изменения с помощью CRDT. Приложение хранит и передаёт снимки, а библиотека сливает множества, счётчики, регистр и текст по правилам выбранного типа.
 
-[Подключение](https://radonious.github.io/replicanto/getting-started/) · [Практические кейсы](https://radonious.github.io/replicanto/cases/) · [Справочник API](https://radonious.github.io/replicanto/api/)
+[Быстрый старт](https://radonious.github.io/replicanto/getting-started/) · [Демо офлайн-заметки](#демо-офлайн-заметки) · [Практические кейсы](https://radonious.github.io/replicanto/cases/) · [Справочник API](https://radonious.github.io/replicanto/api/)
 
 [![JVM CI](https://github.com/radonious/replicanto/actions/workflows/jvm-tests.yml/badge.svg?branch=main)](https://github.com/radonious/replicanto/actions/workflows/jvm-tests.yml)
 [![Версия 0.1.0](https://img.shields.io/badge/version-0.1.0-2867B2)](https://github.com/radonious/replicanto/tree/v0.1.0)
 [![JDK 25](https://img.shields.io/badge/JDK-25%2B-5C4EE5)](https://radonious.github.io/replicanto/getting-started/)
 [![Лицензия MIT](https://img.shields.io/badge/license-MIT-288348)](LICENSE)
+
+## Демо офлайн-заметки
+
+![Две копии заметки расходятся при офлайн-правках и получают общий текст после обмена](docs/guides/assets/offline-note-demo.gif)
+
+На одной реплике эмодзи заменяют текстом, на другой дописывают конец заметки. После обмена обе копии содержат «Купить билеты на поезд, взять паспорт». [Команды для двух Desktop-клиентов](examples/offline-note/#замена-диапазона-при-офлайн-работе)
 
 ## Пример "Список покупок"
 

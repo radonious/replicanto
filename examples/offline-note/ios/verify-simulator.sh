@@ -3,8 +3,11 @@ set -eu
 
 cd "$(dirname "$0")/../../.."
 work=$(mktemp -d)
-brew install postgresql@17
-postgres="$(brew --prefix postgresql@17)/bin"
+postgres=${REPLICANTO_POSTGRES_BIN:-}
+if [ -z "$postgres" ]; then
+    brew install postgresql@17
+    postgres="$(brew --prefix postgresql@17)/bin"
+fi
 simulator=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
 runtimes = json.load(sys.stdin)["devices"]

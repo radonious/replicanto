@@ -1,0 +1,36 @@
+name: Сообщение об ошибке
+description: Опишите сбой и шаги для его воспроизведения
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Версия Replicanto
+      description: Для сборки из исходников укажите тег или SHA коммита.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги воспроизведения
+      description: Приведите короткий пример кода, команды или последовательность действий.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Фактический результат
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ожидаемый результат
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Окружение
+      description: Укажите ОС и JDK. Для интеграций добавьте версии Hibernate и PostgreSQL.

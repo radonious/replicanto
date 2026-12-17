@@ -29,8 +29,29 @@ public class PnCounter(replicaId: String) {
         positive.merge(positiveState)
         negative.merge(negativeState)
     }
+
+    /**
+     * Возвращает изменившиеся компоненты прибавлений и вычитаний относительно снимка [base].
+     *
+     * @throws IllegalArgumentException если [base] содержит некорректную компоненту или значение выше текущего.
+     */
+    public fun deltaSince(base: PnCounterSnapshot): PnCounterDelta =
+        PnCounterDelta(positive.deltaSince(base.positive), negative.deltaSince(base.negative))
+
+    /** Объединяет компоненты прибавлений и вычитаний независимо и возвращает true. */
+    public fun mergeDelta(delta: PnCounterDelta): Boolean {
+        val positiveDelta = GCounterDelta(delta.positive.components.toMap())
+        val negativeDelta = GCounterDelta(delta.negative.components.toMap())
+        positive.mergeDelta(positiveDelta)
+        negative.mergeDelta(negativeDelta)
+        return true
+    }
 }
 
 /** Полное состояние PN-Counter. */
 @Serializable
 public data class PnCounterSnapshot(public val positive: GCounterSnapshot, public val negative: GCounterSnapshot)
+
+/** Текущие накопленные значения изменившихся компонент PN-Counter. */
+@Serializable
+public data class PnCounterDelta(public val positive: GCounterDelta, public val negative: GCounterDelta)

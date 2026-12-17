@@ -6,20 +6,20 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
-/** Кодирует полное состояние CRDT с идентификатором формата и версией. */
+/** Кодирует полный снимок или дельту CRDT с идентификатором формата и версией. */
 public class CrdtSnapshotJson<S> private constructor(
     private val format: String,
     stateSerializer: KSerializer<S>,
 ) {
     private val serializer = Envelope.serializer(stateSerializer)
 
-    /** Сериализует снимок в JSON. */
+    /** Сериализует снимок или дельту в JSON. */
     public fun encode(snapshot: S): String = Json.encodeToString(serializer, Envelope(format, 1, snapshot))
 
-    /** Читает снимок ожидаемого типа и версии. */
+    /** Читает снимок или дельту ожидаемого типа и версии. */
     public fun decode(source: String): S {
         val envelope = Json.decodeFromString(serializer, source)
-        require(envelope.format == format && envelope.version == 1) { "Unsupported CRDT snapshot format or version." }
+        require(envelope.format == format && envelope.version == 1) { "Unsupported CRDT format or version." }
         return envelope.state
     }
 
@@ -42,18 +42,42 @@ public class CrdtSnapshotJson<S> private constructor(
         @JvmStatic
         public fun gSetForStrings(): CrdtSnapshotJson<GSetSnapshot<String>> = gSet(String.serializer())
 
+        /** Создаёт кодек дельты G-Set. */
+        @JvmStatic
+        public fun <E> gSetDelta(elementSerializer: KSerializer<E>): CrdtSnapshotJson<GSetDelta<E>> =
+            CrdtSnapshotJson("g-set-delta", GSetDelta.serializer(elementSerializer))
+
+        /** Создаёт кодек дельты строкового G-Set. */
+        @JvmStatic
+        public fun gSetDeltaForStrings(): CrdtSnapshotJson<GSetDelta<String>> = gSetDelta(String.serializer())
+
         /** Создаёт кодек полного снимка G-Counter. */
         @JvmStatic
         public fun gCounter(): CrdtSnapshotJson<GCounterSnapshot> = CrdtSnapshotJson("g-counter", GCounterSnapshot.serializer())
+
+        /** Создаёт кодек дельты G-Counter. */
+        @JvmStatic
+        public fun gCounterDelta(): CrdtSnapshotJson<GCounterDelta> =
+            CrdtSnapshotJson("g-counter-delta", GCounterDelta.serializer())
 
         /** Создаёт кодек полного снимка PN-Counter. */
         @JvmStatic
         public fun pnCounter(): CrdtSnapshotJson<PnCounterSnapshot> = CrdtSnapshotJson("pn-counter", PnCounterSnapshot.serializer())
 
+        /** Создаёт кодек дельты PN-Counter. */
+        @JvmStatic
+        public fun pnCounterDelta(): CrdtSnapshotJson<PnCounterDelta> =
+            CrdtSnapshotJson("pn-counter-delta", PnCounterDelta.serializer())
+
         /** Создаёт кодек полного снимка ReplicatedText. */
         @JvmStatic
         public fun text(): CrdtSnapshotJson<ReplicatedTextSnapshot> =
             CrdtSnapshotJson("replicated-text", ReplicatedTextSnapshot.serializer())
+
+        /** Создаёт кодек дельты ReplicatedText. */
+        @JvmStatic
+        public fun textDelta(): CrdtSnapshotJson<ReplicatedTextDelta> =
+            CrdtSnapshotJson("replicated-text-delta", ReplicatedTextDelta.serializer())
 
         /** Создаёт кодек полного снимка LWW-Register. */
         @JvmStatic
@@ -63,6 +87,16 @@ public class CrdtSnapshotJson<S> private constructor(
         /** Создаёт кодек LWW-Register со строковыми значениями. */
         @JvmStatic
         public fun lwwRegisterForStrings(): CrdtSnapshotJson<LwwRegisterSnapshot<String>> = lwwRegister(String.serializer())
+
+        /** Создаёт кодек дельты LWW-Register. */
+        @JvmStatic
+        public fun <E> lwwRegisterDelta(valueSerializer: KSerializer<E>): CrdtSnapshotJson<LwwRegisterDelta<E>> =
+            CrdtSnapshotJson("lww-register-delta", LwwRegisterDelta.serializer(valueSerializer))
+
+        /** Создаёт кодек дельты LWW-Register со строковыми значениями. */
+        @JvmStatic
+        public fun lwwRegisterDeltaForStrings(): CrdtSnapshotJson<LwwRegisterDelta<String>> =
+            lwwRegisterDelta(String.serializer())
     }
 
     @Serializable

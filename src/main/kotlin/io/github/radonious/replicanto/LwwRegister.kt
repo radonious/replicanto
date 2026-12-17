@@ -30,22 +30,49 @@ public class LwwRegister<E>(private val replicaId: String) {
 
     /** Сохраняет запись с максимальной парой «логическая версия, ID реплики». */
     public fun merge(snapshot: LwwRegisterSnapshot<E>): Unit {
-        val incoming = snapshot.entry ?: return
+        mergeEntry(snapshot.entry)
+    }
+
+    /**
+     * Возвращает победившую запись, если она новее записи в подтверждённом снимке [base].
+     *
+     * @throws IllegalArgumentException если запись в [base] новее текущей или отличается при той же версии.
+     */
+    public fun deltaSince(base: LwwRegisterSnapshot<E>): LwwRegisterDelta<E> {
+        val known = base.entry
         val stored = current
-        if (stored == null) {
-            current = incoming
-            return
-        }
-        val clockOrder = incoming.clock.compareTo(stored.clock)
-        val order = if (clockOrder == 0) incoming.replicaId.compareTo(stored.replicaId) else clockOrder
-        require(order != 0 || incoming == stored) { "Conflicting register entries for the same version." }
-        if (order > 0) current = incoming
+        val order = compareEntries(stored, known)
+        require(order >= 0) { "The acknowledged snapshot must be a subset of the local state." }
+        return LwwRegisterDelta(if (order > 0) stored else null)
+    }
+
+    /** Сливает запись по логической версии и ID реплики и возвращает true. */
+    public fun mergeDelta(delta: LwwRegisterDelta<E>): Boolean {
+        mergeEntry(delta.entry)
+        return true
+    }
+
+    private fun mergeEntry(incoming: LwwEntry<E>?) {
+        if (compareEntries(incoming, current) > 0) current = incoming
+    }
+
+    private fun compareEntries(left: LwwEntry<E>?, right: LwwEntry<E>?): Int {
+        if (left == null) return if (right == null) 0 else -1
+        if (right == null) return 1
+        val clockOrder = left.clock.compareTo(right.clock)
+        val order = if (clockOrder == 0) left.replicaId.compareTo(right.replicaId) else clockOrder
+        require(order != 0 || left == right) { "Conflicting register entries for the same version." }
+        return order
     }
 }
 
 /** Полное состояние LWW-Register. Null означает, что записей ещё не было. */
 @Serializable
 public data class LwwRegisterSnapshot<E>(public val entry: LwwEntry<E>? = null)
+
+/** Победившая запись LWW-Register. Null означает отсутствие изменений. */
+@Serializable
+public data class LwwRegisterDelta<E>(public val entry: LwwEntry<E>? = null)
 
 /** Значение с логической версией и ID автора записи. */
 @Serializable

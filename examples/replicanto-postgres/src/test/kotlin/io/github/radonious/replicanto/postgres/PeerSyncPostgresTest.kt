@@ -64,6 +64,9 @@ class PeerSyncPostgresTest {
                     }
                 }
 
+                a.migrateFlyway()
+                b.migrateLiquibase()
+
                 a.open().use { factoryA ->
                     b.open().use { factoryB ->
                         val sender = a.peer("A", factoryA)
@@ -157,8 +160,6 @@ class PeerSyncPostgresTest {
         try {
             a.applyFlyway()
             b.applyLiquibase()
-            a.createAppTables()
-            b.createAppTables()
             work(a, b)
         } finally {
             a.execute("DROP SCHEMA IF EXISTS ${a.name} CASCADE")
@@ -168,6 +169,9 @@ class PeerSyncPostgresTest {
 
     private inner class Schema {
         val name = "peer_sync_" + UUID.randomUUID().toString().replace("-", "")
+        private val priorTeam = UUID.randomUUID()
+        private val priorOperation = UUID.randomUUID()
+        private lateinit var priorSnapshot: TeamSnapshot
 
         fun open(): EntityManagerFactory = Persistence.createEntityManagerFactory(
             "replicanto-postgres",
@@ -187,50 +191,84 @@ class PeerSyncPostgresTest {
         }
 
         fun applyFlyway() {
-            fun flyway() = Flyway.configure().dataSource(url, user, password).schemas(name)
-                .locations("classpath:db/replicanto").table("replicanto_flyway_history")
             execute("CREATE SCHEMA $name")
             execute("CREATE TABLE $name.app_already_present (id integer PRIMARY KEY)")
+            execute("INSERT INTO $name.app_already_present VALUES (1)")
             flyway().baselineVersion("0").load().baseline()
             assertEquals(1, flyway().target("1").load().migrate().migrationsExecuted)
-            insertPriorIdentity()
+            insertPriorState()
             assertEquals(1, flyway().load().migrate().migrationsExecuted)
-            assertEquals(0, flyway().load().migrate().migrationsExecuted)
-            assertPriorIdentity()
+            migrateFlyway()
+            assertPriorState()
+            assertEquals(1, read("SELECT id FROM $name.app_already_present") { it.getInt(1) })
         }
+
+        fun migrateFlyway() {
+            assertEquals(0, flyway().load().migrate().migrationsExecuted)
+        }
+
+        private fun flyway() = Flyway.configure().dataSource(url, user, password).schemas(name)
+            .locations("classpath:db/replicanto").table("replicanto_flyway_history")
 
         fun applyLiquibase() {
             execute("CREATE SCHEMA $name")
+            withLiquibase { it.update(1, Contexts(), LabelExpression()) }
+            insertPriorState()
+            migrateLiquibase()
+            execute("INSERT INTO $name.app_migration_marker VALUES (1)")
+            migrateLiquibase()
+            assertPriorState()
+            assertEquals(1, read("SELECT id FROM $name.app_migration_marker") { it.getInt(1) })
+        }
+
+        fun migrateLiquibase() = withLiquibase { it.update(Contexts(), LabelExpression()) }
+
+        private fun withLiquibase(action: (Liquibase) -> Unit) {
             DriverManager.getConnection(url, user, password).use { connection ->
                 connection.schema = name
                 val database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(JdbcConnection(connection))
                 database.defaultSchemaName = name
-                Liquibase("db/replicanto/liquibase-changelog.xml", ClassLoaderResourceAccessor(), database).use { liquibase ->
-                    liquibase.update(1, Contexts(), LabelExpression())
-                    insertPriorIdentity()
-                    liquibase.update(Contexts(), LabelExpression())
-                    liquibase.update(Contexts(), LabelExpression())
+                Liquibase("db/application-upgrade-changelog.xml", ClassLoaderResourceAccessor(), database).use(action)
+            }
+        }
+
+        private fun insertPriorState() {
+            createAppTables()
+            execute("INSERT INTO $name.replicanto_replica_identity (replica_id) VALUES ('before-upgrade')")
+            open().use { factory ->
+                priorSnapshot = factory.callInTransaction { manager ->
+                    val adapter = HibernateIncidentAdapter(manager, "before-upgrade")
+                    assertEquals(CommandResult.APPLIED, adapter.create(priorTeam, priorOperation, "До обновления", "existing"))
+                    manager.flush()
+                    checkNotNull(adapter.exportSnapshot(priorTeam))
                 }
             }
-            assertPriorIdentity()
         }
 
-        private fun insertPriorIdentity() {
-            execute("INSERT INTO $name.replicanto_replica_identity (replica_id) VALUES ('before-upgrade')")
+        private fun assertPriorState() {
+            assertEquals("before-upgrade", read("SELECT replica_id FROM $name.replicanto_replica_identity") { it.getString(1) })
+            open().use { factory ->
+                factory.runInTransaction { manager ->
+                    val adapter = HibernateIncidentAdapter(manager, "before-upgrade")
+                    assertEquals(priorSnapshot, adapter.exportSnapshot(priorTeam))
+                    assertEquals(setOf("existing"), adapter.read(priorTeam)?.activeIncidents)
+                    assertEquals(CommandResult.ALREADY_APPLIED,
+                        adapter.create(priorTeam, priorOperation, "До обновления", "existing"))
+                }
+            }
         }
 
-        private fun assertPriorIdentity() {
+        private fun <T> read(sql: String, value: (java.sql.ResultSet) -> T): T =
             DriverManager.getConnection(url, user, password).use { connection ->
                 connection.createStatement().use { statement ->
-                    statement.executeQuery("SELECT replica_id FROM $name.replicanto_replica_identity").use { row ->
+                    statement.executeQuery(sql).use { row ->
                         check(row.next())
-                        assertEquals("before-upgrade", row.getString(1))
+                        value(row)
                     }
                 }
             }
-        }
 
-        fun createAppTables() {
+        private fun createAppTables() {
             execute(
                 """
                 CREATE TABLE $name.team (id uuid PRIMARY KEY, name text NOT NULL, active_incidents jsonb NOT NULL);

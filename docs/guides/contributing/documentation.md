@@ -28,9 +28,9 @@ Workflow `Documentation` собирает сайт в pull request. После �
 
 ## Выпуск пакетов
 
-Workflow `JVM tests and packages` собирает `io.github.radonious:replicanto` и `io.github.radonious:replicanto-hibernate` с одной версией. Адаптер подтягивает ядро транзитивно. Сначала workflow проверяет пакеты из проверочного Maven-репозитория в независимых проектах. Затем он публикует SNAPSHOT из `main` или фиксированную версию по тегу `v<версия>` и повторяет проверки через GitHub Packages. В CI используется встроенный `GITHUB_TOKEN`. [Подключение адаптера](../integrations/hibernate.md)
+Workflow `JVM tests and packages` собирает `io.github.radonious:replicanto`, `io.github.radonious:replicanto-sync` и `io.github.radonious:replicanto-hibernate` с одной версией. Адаптер подтягивает модуль синхронизации и ядро транзитивно. Сначала workflow проверяет пакеты из проверочного Maven-репозитория в независимых проектах. Затем он публикует SNAPSHOT из `main` или фиксированную версию по тегу `v<версия>` и повторяет проверки через GitHub Packages. В CI используется встроенный `GITHUB_TOKEN`. [Подключение адаптера](../integrations/hibernate.md)
 
-GitHub Packages получает JVM JAR, JAR с исходниками, Maven POM и метаданные Gradle обоих модулей. Для подключения нужна Java 25. Примеры Spring Boot, PostgreSQL и Kotlin Multiplatform запускаются из исходников репозитория.
+GitHub Packages получает JVM JAR, JAR с исходниками, Maven POM и метаданные Gradle всех трёх модулей. Для подключения нужна Java 25. Примеры Spring Boot, PostgreSQL и Kotlin Multiplatform запускаются из исходников репозитория.
 
 Для проверки фиксированной версии до выпуска выполните из корня репозитория:
 
@@ -39,6 +39,7 @@ version=0.1.1-alpha.1
 sh ./gradlew --no-daemon "-PreplicantoVersion=$version" \
   build checkKotlinAbi \
   publishReplicantoPublicationToVerificationRepository \
+  :replicanto-sync:publishSyncPublicationToVerificationRepository \
   :replicanto-hibernate:publishHibernatePublicationToVerificationRepository
 verification_repo="$PWD/build/verification-repository"
 consumer_dir="$(mktemp -d)"

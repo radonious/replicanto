@@ -158,7 +158,7 @@ class DecemberActiveActiveTest {
 
     @Test
     fun timerRecoversFromUnavailablePeerAndCanBePaused() {
-        ActiveActiveStand(evidence.resolve("timer")).use { stand ->
+        ActiveActiveStand(legacyProtocol = true, evidence = evidence.resolve("timer")).use { stand ->
             stand.start()
             val a = stand.a
             val b = stand.b
@@ -195,7 +195,7 @@ class DecemberActiveActiveTest {
             val requests = CopyOnWriteArrayList<ByteArray>()
             val committed = CopyOnWriteArrayList<DatabaseState>()
             HttpClient.newHttpClient().use { forwarding ->
-                ActiveActiveStand(evidence.resolve("lost-ack"), aPeer = proxy.address.port).use { stand ->
+                ActiveActiveStand(legacyProtocol = true, evidence = evidence.resolve("lost-ack"), aPeer = proxy.address.port).use { stand ->
                     val a = stand.a
                     val b = stand.b
                     proxy.createContext("/") { incoming ->
@@ -276,7 +276,7 @@ class DecemberActiveActiveTest {
         val replayOld = AtomicBoolean()
         val blockSecond = AtomicBoolean()
         HttpClient.newHttpClient().use { forwarding ->
-            ActiveActiveStand(evidence.resolve("ack-scope"), aPeer = proxy.address.port, deltaExchange = true).use { stand ->
+            ActiveActiveStand(legacyProtocol = true, evidence = evidence.resolve("ack-scope"), aPeer = proxy.address.port, deltaExchange = true).use { stand ->
                 val a = stand.a
                 val b = stand.b
                 proxy.createContext("/") { incoming ->
@@ -348,7 +348,7 @@ class DecemberActiveActiveTest {
     @Test
     fun importsPublishedDecemberSnapshotOverOriginalHttpEndpoint() {
         val archived = checkNotNull(javaClass.getResource("/fixtures/december-team-snapshot.json")).readText()
-        ActiveActiveStand(evidence.resolve("published-team")).use { stand ->
+        ActiveActiveStand(legacyProtocol = true, evidence = evidence.resolve("published-team")).use { stand ->
             stand.start()
             for (node in listOf(stand.a, stand.b)) {
                 node.request("PUT", "/teams/$teamId/snapshot", archived)
@@ -359,7 +359,7 @@ class DecemberActiveActiveTest {
 
     @Test
     fun refusesSnapshotWhenConfiguredPeerUsesTheSameReplicaId() {
-        ActiveActiveStand(evidence.resolve("same-id"), bId = "A").use { stand ->
+        ActiveActiveStand(legacyProtocol = true, evidence = evidence.resolve("same-id"), bId = "A").use { stand ->
             stand.start()
             stand.a.createTeam(create)
             stand.a.request("POST", "/sync/run", expect = 503).also {
@@ -371,7 +371,7 @@ class DecemberActiveActiveTest {
 
     @Test
     fun replacingAWriterAfterRestoringAnOldSnapshotAvoidsTagReuse() {
-        ActiveActiveStand(evidence.resolve("replace-writer")).use { stand ->
+        ActiveActiveStand(legacyProtocol = true, evidence = evidence.resolve("replace-writer")).use { stand ->
             stand.start()
             val (a, b) = stand.nodes
             val route = "/teams/$teamId/snapshot"

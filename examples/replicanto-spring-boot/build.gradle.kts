@@ -10,6 +10,7 @@ repositories {
             url = uri(repositoryLocation)
             content {
                 includeModule("io.github.radonious", "replicanto")
+                includeModule("io.github.radonious", "replicanto-sync")
                 includeModule("io.github.radonious", "replicanto-hibernate")
             }
             if (url.host == "maven.pkg.github.com") {

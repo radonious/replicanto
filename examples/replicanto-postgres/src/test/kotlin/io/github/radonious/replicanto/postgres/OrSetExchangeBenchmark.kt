@@ -35,7 +35,7 @@ class OrSetExchangeBenchmark {
             if (git.waitFor() == 0) hash else "unknown"
         }.getOrDefault("unknown")
         evidence.resolve("configuration.txt").writeText(
-            "revision=$revision\nseed=$seed\nrepeats=$repeats\nvisible=16,96\n" +
+            "revision=$revision\nprotocol=peer\nseed=$seed\nrepeats=$repeats\nvisible=16,96\n" +
                 "writeIntervalMs=250,750\nwindowMs=${window.inWholeMilliseconds}\n" +
                 "cycleIntervalMs=${cycleInterval.inWholeMilliseconds}\npartitionHoldMs=${partitionHold.inWholeMilliseconds}\n" +
                 "java=${System.getProperty("java.version")}\nos=${System.getProperty("os.name")}\n",

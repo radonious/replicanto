@@ -1,5 +1,6 @@
 package io.github.radonious.replicanto.postgres
 
+import io.github.radonious.replicanto.sync.PeerSync
 import jakarta.persistence.EntityManager
 import jakarta.persistence.EntityManagerFactory
 import jakarta.persistence.Persistence
@@ -16,6 +17,19 @@ internal class ReplicaDatabase(private val config: ReplicaConfig) : AutoCloseabl
             .schemas(config.schema)
             .load()
             .migrate()
+
+        if (!config.legacyProtocol) {
+            // Миграции приложения уже подготовили таблицы, эквивалентные V1 адаптера.
+            Flyway.configure()
+                .dataSource(config.jdbcUrl, config.jdbcUser, config.jdbcPassword)
+                .schemas(config.schema)
+                .locations("classpath:db/replicanto")
+                .table("replicanto_adapter_history")
+                .baselineVersion("1")
+                .baselineOnMigrate(true)
+                .load()
+                .migrate()
+        }
 
         factory = Persistence.createEntityManagerFactory(
             "replicanto-postgres",
@@ -41,6 +55,11 @@ internal class ReplicaDatabase(private val config: ReplicaConfig) : AutoCloseabl
 
     fun <T> syncTransaction(work: (EntityManager, HibernateIncidentAdapter) -> T): T =
         factory.committedTransaction(retryInsert = true) { work(it, HibernateIncidentAdapter(it, config.replicaId)) }
+
+    fun createPeerSync(): PeerSync {
+        val profile = HibernateIncidentAdapter.syncProfile(config.replicaId)
+        return PeerSync(config.replicaId, HibernatePeerSyncStore(factory, config.schema, profile), mapOf("team" to profile))
+    }
 
     private fun bindReplica() {
         DriverManager.getConnection(config.jdbcUrl, config.jdbcUser, config.jdbcPassword).use { connection ->

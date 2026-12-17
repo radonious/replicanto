@@ -33,9 +33,11 @@ class HttpSyncTransportTest {
             server.start()
             HttpClient.newHttpClient().use { client ->
                 val address = URI("http://127.0.0.1:${server.address.port}$route")
-                val transport = HttpSyncTransport(address, client)
+                val attempts = mutableListOf<Pair<Int, Boolean>>()
+                val transport = HttpSyncTransport(address, client) { bytes, delta -> attempts += bytes to delta }
                 val message = SyncRequest("источник", "сосед", SyncObjectId("notes", "заметка"), 2, 1, byteArrayOf(0, -1))
                 assertEquals(SyncResponse.Accepted(2), transport.send(message))
+                assertEquals(List(2) { message.payload.size to true }, attempts)
                 assertEquals(2, lostResponses.size)
                 lostResponses.forEach { assertContentEquals(message.payload, it) }
             }

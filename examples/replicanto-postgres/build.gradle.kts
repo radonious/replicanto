@@ -12,6 +12,7 @@ repositories {
             url = uri(repositoryLocation)
             content {
                 includeModule("io.github.radonious", "replicanto")
+                includeModule("io.github.radonious", "replicanto-sync")
                 includeModule("io.github.radonious", "replicanto-hibernate")
             }
             if (url.host == "maven.pkg.github.com") {
@@ -43,6 +44,7 @@ dependencies {
     compileOnly("org.checkerframework:checker-qual:3.52.0")
     runtimeOnly("com.fasterxml.jackson.core:jackson-databind:2.21.0")
     testImplementation(kotlin("test-junit5"))
+    testImplementation("org.liquibase:liquibase-core:4.33.0")
 }
 
 tasks.test {
@@ -50,6 +52,18 @@ tasks.test {
     filter.excludeTestsMatching("*.DecemberActiveActiveTest")
         .excludeTestsMatching("*.FourReplicaTest")
         .excludeTestsMatching("*.OrSetExchangeBenchmark")
+        .excludeTestsMatching("*.PeerSyncPostgresTest")
+        .excludeTestsMatching("*.BuiltInSyncPostgresTest")
+}
+
+tasks.register<Test>("syncIntegrationTest") {
+    group = "verification"
+    description = "Проверяет переиспользуемый обмен и миграции адаптера в PostgreSQL."
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform()
+    filter.includeTestsMatching("*.PeerSyncPostgresTest")
+        .includeTestsMatching("*.BuiltInSyncPostgresTest")
 }
 
 fun registerStandTest(taskName: String, testClass: String, reportName: String, summary: String) {

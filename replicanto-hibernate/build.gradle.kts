@@ -17,7 +17,7 @@ kotlin {
 }
 
 dependencies {
-    api(project(":"))
+    api(project(":replicanto-sync"))
     api("org.hibernate.orm:hibernate-core:7.2.1.Final")
     api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
     compileOnly("org.checkerframework:checker-qual:3.52.0")

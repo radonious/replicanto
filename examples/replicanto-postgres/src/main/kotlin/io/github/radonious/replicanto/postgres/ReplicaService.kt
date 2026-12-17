@@ -33,6 +33,7 @@ internal data class ReplicaConfig(
     val automaticExchange: Boolean,
     val httpTimeout: Duration,
     val deltaExchange: Boolean,
+    val legacyProtocol: Boolean,
 ) {
     companion object {
         fun fromEnv(env: Map<String, String>): ReplicaConfig {
@@ -52,6 +53,8 @@ internal data class ReplicaConfig(
             val automatic = env["REPLICANTO_SYNC_AUTO"]?.toBooleanStrict() ?: false
             val mode = env["REPLICANTO_SYNC_MODE"] ?: "full"
             require(mode == "full" || mode == "delta") { "Режим обмена должен быть full или delta." }
+            val protocol = env["REPLICANTO_SYNC_PROTOCOL"] ?: "peer"
+            require(protocol == "peer" || protocol == "legacy") { "Протокол обмена должен быть peer или legacy." }
             val timeout = (env["REPLICANTO_HTTP_TIMEOUT_MS"] ?: "2000").toLong()
             require(port in 0..65535)
             require(schema.matches(Regex("[a-z_][a-z0-9_]{0,62}"))) { "Некорректное имя схемы." }
@@ -61,7 +64,7 @@ internal data class ReplicaConfig(
                 id, env["REPLICANTO_HTTP_HOST"] ?: "127.0.0.1", port,
                 required("REPLICANTO_JDBC_URL"), required("REPLICANTO_JDBC_USER"),
                 env["REPLICANTO_JDBC_PASSWORD"] ?: "", schema, peers,
-                Duration.ofMillis(interval), automatic, Duration.ofMillis(timeout), mode == "delta",
+                Duration.ofMillis(interval), automatic, Duration.ofMillis(timeout), mode == "delta", protocol == "legacy",
             )
         }
     }
@@ -92,6 +95,7 @@ internal fun main() {
                     val server = HttpServer.create(InetSocketAddress(config.host, config.port), 0)
                     try {
                         server.executor = executor
+                        exchange.peerHandler()?.let { server.createContext(PEER_SYNC_ROUTE, it) }
                         server.createContext("/", ReplicaHttpApi(config, database, exchange)::handle)
                         server.start()
                         exchange.start()
@@ -153,7 +157,10 @@ private class ReplicaHttpApi(
         val method = exchange.requestMethod
         return when {
             method == "GET" && path == listOf("health") ->
-                ok(buildJsonObject { put("replicaId", config.replicaId) }.toString())
+                ok(buildJsonObject {
+                    put("replicaId", config.replicaId)
+                    put("syncProtocol", if (config.legacyProtocol) "legacy" else "peer")
+                }.toString())
             method == "POST" && path == listOf("teams") -> create(exchange)
             path.first() == "teams" && path.size in 2..3 -> team(exchange, parseUuid(path[1]), path.getOrNull(2))
             path.first() == "sync" -> sync(exchange, path)

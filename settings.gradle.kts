@@ -1,2 +1,2 @@
 rootProject.name = "replicanto"
-include("replicanto-hibernate")
+include("replicanto-sync", "replicanto-hibernate")

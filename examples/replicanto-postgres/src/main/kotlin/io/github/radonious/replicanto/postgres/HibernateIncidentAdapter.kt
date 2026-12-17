@@ -1,8 +1,10 @@
 package io.github.radonious.replicanto.postgres
 
 import io.github.radonious.replicanto.OrSet
+import io.github.radonious.replicanto.sync.CrdtSyncCodecs
 import jakarta.persistence.EntityManager
 import jakarta.persistence.PersistenceException
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -75,18 +77,22 @@ public class HibernateIncidentAdapter(
         throw TeamInsertRaceException(failure.cause ?: failure)
     }
 
-    private companion object {
-        val entity = JpaReplicatedEntity(
+    internal companion object {
+        private val entity = JpaReplicatedEntity(
             "team", Team::class.java, Team::id, { creation(it.name).toString() },
             { id, json -> Team(id, teamName(json), "[]") }, "team", "team_pkey",
         )
-        val field = JpaOrSetField.forStrings(entity, "active_incidents", {
+        private val field = JpaOrSetField.forStrings(entity, "active_incidents", {
             Json.decodeFromString<Set<String>>(it.activeIncidents)
         }, { team, visible -> team.activeIncidents = Json.encodeToString(visible) })
 
-        fun creation(name: String) = buildJsonObject { put("name", name) }
+        fun syncProfile(replicaId: String): HibernateAnnotatedSync<Team> = HibernateAnnotatedSync(
+            replicaId, entity, listOf(field), mapOf("active_incidents" to CrdtSyncCodecs.orSet(String.serializer())),
+        )
 
-        fun teamName(source: String): String = jsonObject(source, "name").string("name").also {
+        private fun creation(name: String) = buildJsonObject { put("name", name) }
+
+        private fun teamName(source: String): String = jsonObject(source, "name").string("name").also {
             require(it.isNotBlank()) { "Нужно название команды." }
         }
     }

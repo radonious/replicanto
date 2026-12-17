@@ -2,6 +2,13 @@ package io.github.radonious.replicanto.postgres
 
 import io.github.radonious.replicanto.CrdtSnapshotJson
 import io.github.radonious.replicanto.OrSet
+import io.github.radonious.replicanto.sync.HttpSyncHandler
+import io.github.radonious.replicanto.sync.HttpSyncTransport
+import io.github.radonious.replicanto.sync.SyncMode
+import io.github.radonious.replicanto.sync.SyncObjectId
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.IOException
 import java.net.URI
 import java.net.URLEncoder
@@ -19,6 +26,8 @@ internal class SnapshotExchange(
     private val config: ReplicaConfig,
     private val database: ReplicaDatabase,
 ) : AutoCloseable {
+    private val peerSync = if (config.legacyProtocol) null else database.createPeerSync()
+    private val peerIds = mutableMapOf<URI, String>()
     private val progress = TeamSyncProgress(config)
     private val deltaCodec = CrdtSnapshotJson.orSetDeltaForStrings()
     private val lock = ReentrantLock(true)
@@ -31,6 +40,8 @@ internal class SnapshotExchange(
     private var fullRequests = 0L
     private var deltaRequests = 0L
     private val disabledPeers = mutableSetOf<URI>()
+
+    fun peerHandler(): HttpSyncHandler? = peerSync?.let(::HttpSyncHandler)
 
     fun start() {
         val millis = config.exchangeInterval.toMillis()
@@ -86,7 +97,9 @@ internal class SnapshotExchange(
         val teamIds = database.transaction { it.teamIds() }
         return deliver(peers) { peer ->
             for (teamId in teamIds) {
-                if (config.deltaExchange) {
+                if (peerSync != null) {
+                    sendWithPeerSync(peer, teamId)
+                } else if (config.deltaExchange) {
                     sendVersioned(peer, checkNotNull(progress.current(teamId)))
                 } else {
                     val snapshot = database.transaction { checkNotNull(it.exportSnapshot(teamId)) }
@@ -120,6 +133,36 @@ internal class SnapshotExchange(
 
     private fun requirePeers(): List<URI> = config.peerUrls.ifEmpty {
         throw ExchangeUnavailableException("Адрес соседа не настроен.")
+    }
+
+    private fun sendWithPeerSync(peer: URI, teamId: java.util.UUID) {
+        try {
+            val peerId = peerIds.getOrPut(peer) { discoverPeer(peer) }
+            check(peerId != config.replicaId) { "Идентификаторы отправителя и получателя должны различаться." }
+            val mode = if (config.deltaExchange) SyncMode.DELTA_IF_AVAILABLE else SyncMode.FULL
+            val transport = HttpSyncTransport(peer.resolve(PEER_SYNC_ROUTE), client, config.httpTimeout) { bytes, delta ->
+                sentBytes += bytes
+                if (delta) deltaRequests++ else fullRequests++
+            }
+            checkNotNull(peerSync).exchange(peerId, SyncObjectId("team", teamId.toString()), mode, transport)
+        } catch (failure: IOException) {
+            peerIds.remove(peer)
+            throw ExchangeUnavailableException("Ошибка доставки команды $teamId соседу $peer: ${failure.message}", failure)
+        } catch (failure: IllegalStateException) {
+            peerIds.remove(peer)
+            throw ExchangeUnavailableException("Ошибка обмена с $peer: ${failure.message}", failure)
+        }
+    }
+
+    private fun discoverPeer(peer: URI): String {
+        val request = HttpRequest.newBuilder(peer.resolve("/health")).timeout(config.httpTimeout).GET().build()
+        val response = client.send(request, HttpResponse.BodyHandlers.ofString())
+        if (response.statusCode() != 200) throw IOException("Сосед не готов.")
+        val payload = Json.parseToJsonElement(response.body()).jsonObject
+        if (payload["syncProtocol"]?.jsonPrimitive?.content != "peer") {
+            throw IOException("Сосед не поддерживает протокол peer.")
+        }
+        return payload.getValue("replicaId").jsonPrimitive.content
     }
 
     private fun sendVersioned(peer: URI, current: VersionedTeam) {
@@ -213,6 +256,7 @@ internal data class ExchangeStatus(val automatic: Boolean, val linkEnabled: Bool
 internal class ExchangeUnavailableException(message: String, cause: Throwable? = null) :
     RuntimeException(message, cause)
 
+internal const val PEER_SYNC_ROUTE: String = "/peer-sync"
 internal const val REPLICA_ID_HEADER: String = "X-Replicanto-Replica-Id"
 
 internal fun String.headerValue(): String = URLEncoder.encode(this, Charsets.UTF_8)

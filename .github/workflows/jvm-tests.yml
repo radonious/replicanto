@@ -54,6 +54,7 @@ jobs:
         run: >-
           sh ./gradlew --no-daemon build checkKotlinAbi
           publishReplicantoPublicationToVerificationRepository
+          :replicanto-sync:publishSyncPublicationToVerificationRepository
           :replicanto-hibernate:publishHibernatePublicationToVerificationRepository
       - name: Test the shared offline text session
         run: sh ./gradlew --no-daemon -p examples/offline-note jvmTest
@@ -69,6 +70,7 @@ jobs:
           consumer_dir="$(mktemp -d)"
           cp -R examples/replicanto-spring-boot examples/replicanto-postgres "$consumer_dir/"
           sh ./gradlew --no-daemon -p "$consumer_dir/replicanto-spring-boot" test --tests '*AutomaticOrSetTest'
+          sh ./gradlew --no-daemon -p "$consumer_dir/replicanto-postgres" syncIntegrationTest
 
   publish:
     needs: test
@@ -119,18 +121,21 @@ jobs:
               exit 0
             fi
             tasks=(publishReplicantoPublicationToGitHubPackagesRepository
+              :replicanto-sync:publishSyncPublicationToGitHubPackagesRepository
               :replicanto-hibernate:publishHibernatePublicationToGitHubPackagesRepository)
           else
             version="$ORG_GRADLE_PROJECT_replicantoVersion"
             repo="https://maven.pkg.github.com/$GITHUB_REPOSITORY"
             pom="$(mktemp)"
-            for artifact in replicanto replicanto-hibernate; do
+            for artifact in replicanto replicanto-sync replicanto-hibernate; do
               status="$(curl -sS --retry 2 -o "$pom" -w '%{http_code}' --user "$GITHUB_ACTOR:$GH_TOKEN" \
                 "$repo/io/github/radonious/$artifact/$version/$artifact-$version.pom")"
               case "$status" in
                 404)
                   if [[ "$artifact" == replicanto ]]; then
                     tasks+=(publishReplicantoPublicationToGitHubPackagesRepository)
+                  elif [[ "$artifact" == replicanto-sync ]]; then
+                    tasks+=(:replicanto-sync:publishSyncPublicationToGitHubPackagesRepository)
                   else
                     tasks+=(:replicanto-hibernate:publishHibernatePublicationToGitHubPackagesRepository)
                   fi
@@ -190,3 +195,5 @@ jobs:
           cp -R examples/replicanto-spring-boot examples/replicanto-postgres "$consumer_dir/"
           sh ./gradlew --no-daemon --refresh-dependencies -p "$consumer_dir/replicanto-spring-boot" \
             test --tests '*AutomaticOrSetTest'
+          sh ./gradlew --no-daemon --refresh-dependencies -p "$consumer_dir/replicanto-postgres" \
+            syncIntegrationTest

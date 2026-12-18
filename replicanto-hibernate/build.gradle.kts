@@ -39,7 +39,7 @@ publishing {
             from(components["java"])
             pom {
                 name.set("Replicanto Hibernate")
-                description.set("Адаптер Replicanto для Hibernate ORM и PostgreSQL.")
+                description.set("Интеграция CRDT с Hibernate ORM и PostgreSQL. Отслеживание изменений JPA-сущностей и транзакционное хранение состояния.")
                 url.set("https://github.com/radonious/replicanto")
                 licenses {
                     license {

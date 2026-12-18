@@ -40,7 +40,7 @@ publishing {
             from(components["java"])
             pom {
                 name.set("Replicanto Sync")
-                description.set("Переиспользуемый обмен снимками и дельтами Replicanto.")
+                description.set("Синхронизация CRDT между репликами с выбором снимков и дельт, подтверждением доставки и восстановлением обмена.")
                 url.set("https://github.com/radonious/replicanto")
                 licenses {
                     license {

@@ -47,7 +47,7 @@ publishing {
             from(components["java"])
             pom {
                 name.set("Replicanto")
-                description.set("Библиотека CRDT на Kotlin/JVM для репликации данных.")
+                description.set("Ядро CRDT для Java и Kotlin. Структуры данных, построение и слияние снимков и дельт.")
                 url.set("https://github.com/radonious/replicanto")
                 licenses {
                     license {

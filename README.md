@@ -126,6 +126,49 @@ dependencies {
 
 Полные снимки доступны для всех шести типов. [Типы CRDT и правила слияния](https://radonious.github.io/replicanto/replication/crdt-types/)
 
+## Архитектура
+
+```mermaid
+flowchart TD
+    A["Приложение"] --> H["replicanto-hibernate"]
+    H --> S["replicanto-sync"]
+    S --> C["replicanto"]
+    H --> DB["PostgreSQL"]
+    S <-->|HTTP| R["Другая реплика"]
+```
+
+### Синхронизация реплик
+
+```mermaid
+sequenceDiagram
+    participant A as Реплика A
+    participant B as Реплика B
+
+    rect rgb(225, 238, 250)
+        Note over A,B: Первая синхронизация
+        A->>B: Полный снимок
+        B->>B: Слияние и сохранение
+        B-->>A: Подтверждение
+    end
+
+    rect rgb(225, 245, 230)
+        Note over A,B: Обычный обмен
+        A->>A: Локальное изменение
+        A->>B: Дельта от подтверждённого снимка
+        B->>B: Слияние и сохранение
+        B-->>A: Подтверждение
+    end
+
+    rect rgb(250, 235, 220)
+        Note over A,B: Восстановление обмена
+        A->>B: Дельта
+        B-->>A: Требуется полный снимок
+        A->>B: Полный снимок
+        B->>B: Слияние и сохранение
+        B-->>A: Подтверждение
+    end
+```
+
 ## Примеры
 
 | Пример | Что можно проверить |

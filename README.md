@@ -11,6 +11,9 @@ Replicanto — библиотека для Java и Kotlin, которая объ
 
 ## Пример использования
 
+<details open>
+<summary>replicanto — ядро CRDT</summary>
+
 ```kotlin
 import io.github.radonious.replicanto.OrSet
 
@@ -30,6 +33,82 @@ fun main() {
 ```
 
 [Примеры на Java и Kotlin](examples/quickstart/)
+
+</details>
+
+<details>
+<summary>replicanto-sync — обмен между репликами</summary>
+
+Приложение передаёт хранилища двух реплик. В примере сообщения доставляются напрямую через `receive`.
+
+```kotlin
+import io.github.radonious.replicanto.OrSet
+import io.github.radonious.replicanto.OrSetSnapshotJson
+import io.github.radonious.replicanto.sync.*
+import kotlinx.serialization.builtins.serializer
+
+fun synchronize(storeA: SyncStore, storeB: SyncStore) {
+    val json = OrSetSnapshotJson.forStrings()
+    val codecs = mapOf("set" to CrdtSyncCodecs.orSet(String.serializer()))
+    val id = SyncObjectId("set", "example")
+    val a = PeerSync("A", storeA, codecs)
+    val b = PeerSync("B", storeB, codecs)
+
+    a.updateLocal(id) { previous ->
+        val set = OrSet<String>("A")
+        previous?.let { set.merge(json.decode(it.decodeToString())) }
+        set.add("x")
+        json.encode(set.snapshot()).encodeToByteArray()
+    }
+
+    a.exchange("B", id, SyncTransport { b.receive(it) })
+
+    val state = OrSet<String>("B")
+    state.merge(json.decode(requireNotNull(b.readLocal(id)).decodeToString()))
+    check("x" in state.read())
+}
+```
+
+[Настройка транспорта и хранилища](docs/guides/replication/peer-sync.md)
+
+</details>
+
+<details>
+<summary>replicanto-hibernate — хранение в PostgreSQL</summary>
+
+Пример использует настроенную `EntityManagerFactory` и PostgreSQL с применёнными миграциями Replicanto.
+
+```kotlin
+import io.github.radonious.replicanto.OrSet
+import io.github.radonious.replicanto.OrSetSnapshotJson
+import io.github.radonious.replicanto.postgres.HibernatePeerSyncStore
+import io.github.radonious.replicanto.sync.*
+import jakarta.persistence.EntityManagerFactory
+import kotlinx.serialization.builtins.serializer
+
+fun persist(factory: EntityManagerFactory) {
+    val json = OrSetSnapshotJson.forStrings()
+    val codecs = mapOf("set" to CrdtSyncCodecs.orSet(String.serializer()))
+    val id = SyncObjectId("set", "example")
+    val sync = PeerSync("A", HibernatePeerSyncStore(factory), codecs)
+
+    sync.updateLocal(id) { previous ->
+        val set = OrSet<String>("A")
+        previous?.let { set.merge(json.decode(it.decodeToString())) }
+        set.add("x")
+        json.encode(set.snapshot()).encodeToByteArray()
+    }
+
+    val restored = PeerSync("A", HibernatePeerSyncStore(factory), codecs)
+    val state = OrSet<String>("A")
+    state.merge(json.decode(requireNotNull(restored.readLocal(id)).decodeToString()))
+    check("x" in state.read())
+}
+```
+
+[Интеграция с Hibernate и PostgreSQL](docs/guides/integrations/hibernate.md)
+
+</details>
 
 ## Подключение
 

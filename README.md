@@ -1,5 +1,7 @@
 # Replicanto
 
+**RU** · [EN](README.en.md)
+
 Replicanto — библиотека для Java и Kotlin, которая объединяет независимые изменения с помощью CRDT. Приложение хранит и передаёт снимки, а библиотека сливает множества, счётчики, регистр и текст по правилам выбранного типа.
 
 [Быстрый старт](https://radonious.github.io/replicanto/getting-started/) · [Практические кейсы](https://radonious.github.io/replicanto/cases/) · [Справочник API](https://radonious.github.io/replicanto/api/)
@@ -11,7 +13,7 @@ Replicanto — библиотека для Java и Kotlin, которая объ
 
 ## Пример использования
 
-<details open>
+<details>
 <summary>replicanto — ядро CRDT</summary>
 
 ```kotlin
@@ -192,18 +194,7 @@ sequenceDiagram
 | Пример | Что можно проверить |
 | --- | --- |
 | [Java и Kotlin](examples/quickstart/) | Подключение пакета и обмен снимками. |
-| [Hibernate и Spring Boot](examples/replicanto-spring-boot/) | [Модуль Hibernate](replicanto-hibernate/) автоматически сохраняет аннотированные поля OR-Set при обычных операциях `Set`. Явные команды доступны для всех шести CRDT. |
+| [Hibernate и Spring Boot](examples/replicanto-spring-boot/) | Модуль Hibernate автоматически сохраняет аннотированные поля OR-Set при обычных операциях `Set`. Явные команды доступны для всех шести CRDT. |
 | [Стенд PostgreSQL](examples/replicanto-postgres/) | Репликация OR-Set на двух или четырёх узлах, разрыв связи, перезапуск, подтверждения и полный снимок при потере базы дельты. |
-
-## Разработка
-
-Для сборки из исходников задайте `JAVA_HOME` на JDK из [`.java-version`](.java-version) и запустите Gradle Wrapper.
-
-```sh
-sh ./gradlew build checkKotlinAbi
-sh ./gradlew -p examples/quickstart test
-```
-
-В Windows вместо `sh ./gradlew` используйте `.\gradlew.bat`. Эталон JVM-сигнатур хранится в [`gradle/abi/replicanto.api`](gradle/abi/replicanto.api). [Локальная сборка сайта и выпуск пакетов](docs/guides/contributing/documentation.md)
 
 Лицензия MIT. [Текст лицензии](LICENSE)

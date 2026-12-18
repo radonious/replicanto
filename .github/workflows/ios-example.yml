@@ -5,7 +5,7 @@ on:
     paths:
       - '.github/workflows/ios-example.yml'
       - 'examples/offline-note/**'
-      - 'src/main/kotlin/**'
+      - 'replicanto-core/src/main/kotlin/**'
       - 'gradle/wrapper/**'
   workflow_dispatch:
     inputs:

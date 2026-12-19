@@ -44,30 +44,19 @@ fun main() {
 The application provides storage for both replicas. In this example, messages are delivered directly through `receive`.
 
 ```kotlin
-import io.github.radonious.replicanto.OrSet
-import io.github.radonious.replicanto.OrSetSnapshotJson
 import io.github.radonious.replicanto.sync.*
 import kotlinx.serialization.builtins.serializer
 
 fun synchronize(storeA: SyncStore, storeB: SyncStore) {
-    val json = OrSetSnapshotJson.forStrings()
-    val codecs = mapOf("set" to CrdtSyncCodecs.orSet(String.serializer()))
+    val elements = String.serializer()
+    val codecs = mapOf("set" to CrdtSyncCodecs.orSet(elements))
     val id = SyncObjectId("set", "example")
     val a = PeerSync("A", storeA, codecs)
     val b = PeerSync("B", storeB, codecs)
 
-    a.updateLocal(id) { previous ->
-        val set = OrSet<String>("A")
-        previous?.let { set.merge(json.decode(it.decodeToString())) }
-        set.add("x")
-        json.encode(set.snapshot()).encodeToByteArray()
-    }
-
+    a.orSet(id, elements).add("x")
     a.exchange("B", id, SyncTransport { b.receive(it) })
-
-    val state = OrSet<String>("B")
-    state.merge(json.decode(requireNotNull(b.readLocal(id)).decodeToString()))
-    check("x" in state.read())
+    check("x" in b.orSet(id, elements).read())
 }
 ```
 
@@ -81,30 +70,20 @@ fun synchronize(storeA: SyncStore, storeB: SyncStore) {
 This example uses a configured `EntityManagerFactory` and PostgreSQL with the Replicanto migrations applied.
 
 ```kotlin
-import io.github.radonious.replicanto.OrSet
-import io.github.radonious.replicanto.OrSetSnapshotJson
 import io.github.radonious.replicanto.postgres.HibernatePeerSyncStore
 import io.github.radonious.replicanto.sync.*
 import jakarta.persistence.EntityManagerFactory
 import kotlinx.serialization.builtins.serializer
 
 fun persist(factory: EntityManagerFactory) {
-    val json = OrSetSnapshotJson.forStrings()
-    val codecs = mapOf("set" to CrdtSyncCodecs.orSet(String.serializer()))
+    val elements = String.serializer()
+    val codecs = mapOf("set" to CrdtSyncCodecs.orSet(elements))
     val id = SyncObjectId("set", "example")
     val sync = PeerSync("A", HibernatePeerSyncStore(factory), codecs)
-
-    sync.updateLocal(id) { previous ->
-        val set = OrSet<String>("A")
-        previous?.let { set.merge(json.decode(it.decodeToString())) }
-        set.add("x")
-        json.encode(set.snapshot()).encodeToByteArray()
-    }
+    sync.orSet(id, elements).add("x")
 
     val restored = PeerSync("A", HibernatePeerSyncStore(factory), codecs)
-    val state = OrSet<String>("A")
-    state.merge(json.decode(requireNotNull(restored.readLocal(id)).decodeToString()))
-    check("x" in state.read())
+    check("x" in restored.orSet(id, elements).read())
 }
 ```
 

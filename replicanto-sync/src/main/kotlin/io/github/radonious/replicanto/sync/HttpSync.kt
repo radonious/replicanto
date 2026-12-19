@@ -12,17 +12,28 @@ import java.nio.charset.CharacterCodingException
 import java.time.Duration
 import java.util.Base64
 
+/** HTTP-маршрут вернул код ошибки вместо ответа протокола. */
+public class HttpSyncException(public val statusCode: Int) :
+    IOException("HTTP-маршрут синхронизации вернул статус $statusCode.")
+
 /**
  * Отправляет сообщения на один HTTP(S)-маршрут соседа.
  * [client] создаёт и закрывает приложение. [onAttempt] получает размер тела и признак дельты
- * перед каждой попыткой, включая повтор после ошибки ввода-вывода.
+ * перед каждой попыткой, включая повтор после ошибки ввода-вывода. [observer] получает
+ * событие об исходе каждой попытки после её завершения.
  */
-public class HttpSyncTransport @JvmOverloads constructor(
+public class HttpSyncTransport(
     private val endpoint: URI,
     private val client: HttpClient,
     private val timeout: Duration = Duration.ofSeconds(5),
     private val onAttempt: (payloadBytes: Int, delta: Boolean) -> Unit = { _, _ -> },
+    private val observer: SyncObserver,
 ) : SyncTransport {
+    @JvmOverloads
+    public constructor(endpoint: URI, client: HttpClient, timeout: Duration = Duration.ofSeconds(5),
+        onAttempt: (payloadBytes: Int, delta: Boolean) -> Unit = { _, _ -> }) :
+        this(endpoint, client, timeout, onAttempt, SyncObserver.NONE)
+
     init {
         require(endpoint.scheme in setOf("http", "https") && endpoint.host != null &&
             endpoint.userInfo == null && endpoint.rawFragment == null && endpoint.rawQuery == null) {
@@ -43,17 +54,35 @@ public class HttpSyncTransport @JvmOverloads constructor(
             .header(REVISION, request.revision.toString())
         request.baseRevision?.let { message.header(BASE, it.toString()) }
         val httpRequest = message.PUT(HttpRequest.BodyPublishers.ofByteArray(request.payload.copyOf())).build()
-        fun attempt(): HttpResponse<Void> {
-            onAttempt(request.payload.size, request.baseRevision != null)
-            return deliver(httpRequest)
+        fun attempt(retry: Boolean): SyncResponse {
+            val startedAt = System.nanoTime()
+            fun report(outcome: SyncOutcome, failure: Exception? = null) {
+                observer.report(request.senderId, request.recipientId, request.objectId, SyncStage.HTTP_ATTEMPT,
+                    request.format(), outcome, request.payload.size.toLong(), startedAt, retry, failure = failure)
+            }
+            val response = try {
+                onAttempt(request.payload.size, request.baseRevision != null)
+                deliver(httpRequest)
+            } catch (failure: Exception) {
+                report(SyncOutcome.ERROR, failure)
+                if (failure is IOException && !retry) return attempt(true)
+                throw failure
+            }
+            val outcome = try {
+                validateResponse(request, response)
+            } catch (failure: Exception) {
+                report(SyncOutcome.ERROR, failure)
+                throw failure
+            }
+            report(outcome.outcome())
+            return outcome
         }
-        val response = try {
-            attempt()
-        } catch (_: IOException) {
-            attempt()
-        }
+        return attempt(false)
+    }
+
+    private fun validateResponse(request: SyncRequest, response: HttpResponse<Void>): SyncResponse {
         if (response.statusCode() != 204 && response.statusCode() != 412) {
-            throw IOException("HTTP-маршрут синхронизации вернул статус ${response.statusCode()}.")
+            throw HttpSyncException(response.statusCode())
         }
         if (response.headers().allValues(PROTOCOL) != listOf(VERSION) ||
             response.headers().allValues(RECIPIENT) != listOf(encode(request.recipientId))) {

@@ -2,6 +2,7 @@
 /.gradle/
 .kotlin/
 /build/
+/replicanto-core/build/
 /replicanto-hibernate/build/
 /replicanto-sync/build/
 /examples/*/.gradle/

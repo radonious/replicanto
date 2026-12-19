@@ -1,11 +1,11 @@
-@file:OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)
+import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 
 plugins {
-    `java-library`
-    `maven-publish`
-    kotlin("jvm") version "2.4.10"
-    kotlin("plugin.serialization") version "2.4.10"
-    id("org.jetbrains.dokka") version "2.2.0"
+    base
+    kotlin("jvm") version "2.4.10" apply false
+    kotlin("plugin.serialization") version "2.4.10" apply false
+    kotlin("plugin.jpa") version "2.4.10" apply false
+    id("org.jetbrains.dokka") version "2.2.0" apply false
 }
 
 group = "io.github.radonious"
@@ -13,81 +13,69 @@ version = providers.gradleProperty("replicantoVersion")
     .orElse(providers.gradleProperty("replicantoSnapshotVersion"))
     .get()
 
-repositories {
-    mavenCentral()
-}
+subprojects {
+    group = rootProject.group
+    version = rootProject.version
 
-kotlin {
-    jvmToolchain(25)
-    abiValidation {
-        referenceDumpDir.set(layout.projectDirectory.dir("gradle/abi"))
+    repositories {
+        mavenCentral()
     }
-    explicitApi()
-}
 
-dependencies {
-    api("org.jetbrains.kotlinx:kotlinx-serialization-core:1.11.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
-    testImplementation(kotlin("test-junit5"))
-}
-
-java {
-    withSourcesJar()
-}
-
-tasks.withType<Jar>().configureEach {
-    from(layout.projectDirectory.file("LICENSE")) {
-        into("META-INF")
+    plugins.withId("org.jetbrains.kotlin.jvm") {
+        extensions.configure<KotlinJvmProjectExtension> {
+            jvmToolchain(25)
+        }
     }
-}
 
-publishing {
-    publications {
-        create<MavenPublication>("replicanto") {
-            from(components["java"])
-            pom {
-                name.set("Replicanto")
-                description.set("Ядро CRDT для Java и Kotlin. Структуры данных, построение и слияние снимков и дельт.")
-                url.set("https://github.com/radonious/replicanto")
-                licenses {
-                    license {
-                        name.set("MIT")
-                        url.set("https://opensource.org/license/mit")
+    plugins.withId("java-library") {
+        extensions.configure<JavaPluginExtension> {
+            withSourcesJar()
+        }
+        tasks.withType<Jar>().configureEach {
+            from(rootProject.layout.projectDirectory.file("LICENSE")) {
+                into("META-INF")
+            }
+        }
+        tasks.withType<Test>().configureEach {
+            useJUnitPlatform()
+        }
+    }
+
+    plugins.withId("maven-publish") {
+        extensions.configure<PublishingExtension> {
+            publications.withType<MavenPublication>().configureEach {
+                pom {
+                    url.set("https://github.com/radonious/replicanto")
+                    licenses {
+                        license {
+                            name.set("MIT")
+                            url.set("https://opensource.org/license/mit")
+                        }
+                    }
+                    scm {
+                        connection.set("scm:git:https://github.com/radonious/replicanto.git")
+                        url.set("https://github.com/radonious/replicanto")
+                        tag.set(providers.environmentVariable("GITHUB_SHA"))
                     }
                 }
-                scm {
-                    connection.set("scm:git:https://github.com/radonious/replicanto.git")
-                    url.set("https://github.com/radonious/replicanto")
-                    tag.set(providers.environmentVariable("GITHUB_SHA"))
+            }
+            repositories {
+                maven {
+                    name = "Verification"
+                    url = uri(rootProject.layout.buildDirectory.dir("verification-repository"))
+                }
+                providers.gradleProperty("replicantoPackagesRepository").orNull?.let { repositoryPath ->
+                    maven {
+                        name = "GitHubPackages"
+                        url = uri("https://maven.pkg.github.com/$repositoryPath")
+                        credentials {
+                            username = providers.environmentVariable("GITHUB_ACTOR").orNull
+                            password = providers.environmentVariable("GITHUB_TOKEN").orNull
+                        }
+                    }
                 }
             }
         }
-    }
-    repositories {
-        maven {
-            name = "Verification"
-            url = uri(layout.buildDirectory.dir("verification-repository"))
-        }
-        providers.gradleProperty("replicantoPackagesRepository").orNull?.let { repositoryPath ->
-            maven {
-                name = "GitHubPackages"
-                url = uri("https://maven.pkg.github.com/$repositoryPath")
-                credentials {
-                    username = providers.environmentVariable("GITHUB_ACTOR").orNull
-                    password = providers.environmentVariable("GITHUB_TOKEN").orNull
-                }
-            }
-        }
-    }
-}
-
-tasks.test {
-    useJUnitPlatform()
-}
-
-dokka {
-    pluginsConfiguration.html {
-        templatesDir.set(layout.projectDirectory.dir("docs/dokka"))
     }
 }
 
@@ -111,7 +99,8 @@ val springBootExample by tasks.registering(Zip::class) {
     isReproducibleFileOrder = true
     from(layout.projectDirectory) {
         include("LICENSE", ".java-version", "settings.gradle.kts", "build.gradle.kts", "gradle.properties")
-        include("gradlew", "gradlew.bat", "gradle/wrapper/**", "gradle/abi/**", "src/main/**")
+        include("gradlew", "gradlew.bat", "gradle/wrapper/**")
+        include("replicanto-core/build.gradle.kts", "replicanto-core/src/main/**", "replicanto-core/gradle/abi/**")
         include("replicanto-sync/build.gradle.kts", "replicanto-sync/src/main/**")
         include("replicanto-hibernate/build.gradle.kts", "replicanto-hibernate/src/main/**")
         into("replicanto")
@@ -127,9 +116,9 @@ val springBootExample by tasks.registering(Zip::class) {
 tasks.register<Sync>("buildDocumentation") {
     group = "documentation"
     description = "Собирает руководства и справочник API в статический сайт."
-    val apiReference = tasks.named("dokkaGeneratePublicationHtml")
+    dependsOn(":replicanto:dokkaGeneratePublicationHtml")
     from(buildGuides)
-    from(apiReference) {
+    from(project(":replicanto").layout.buildDirectory.dir("dokka/html")) {
         into("api")
     }
     from(springBootExample) {

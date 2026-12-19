@@ -6,6 +6,8 @@
 
 Код быстрого старта хранится в `examples/quickstart/src/main/`. MkDocs вставляет его на страницу, а тесты `examples/quickstart` выполняют оба примера. Исходники интеграции для сайта хранятся в `examples/`. Задача `springBootExample` упаковывает их вместе с исходниками ядра. После изменения интеграции проверьте запуск из нового архива по опубликованной инструкции.
 
+Код библиотеки разделён на модули в каталогах `replicanto-core/`, `replicanto-sync/` и `replicanto-hibernate/`. Ядро подключено как Gradle-проект `:replicanto`, а проверяемый эталон JVM ABI хранится в `replicanto-core/gradle/abi/`. Корневой проект задаёт общие настройки сборки, публикации и документации.
+
 ## Локальная проверка
 
 Используйте JDK из `.java-version` и Python 3.13. Из корня репозитория создайте виртуальное окружение:
@@ -37,8 +39,8 @@ GitHub Packages получает JVM JAR, JAR с исходниками, Maven P
 ```sh
 version=0.1.1-alpha.1
 sh ./gradlew --no-daemon "-PreplicantoVersion=$version" \
-  build checkKotlinAbi \
-  publishReplicantoPublicationToVerificationRepository \
+  build :replicanto:checkKotlinAbi \
+  :replicanto:publishReplicantoPublicationToVerificationRepository \
   :replicanto-sync:publishSyncPublicationToVerificationRepository \
   :replicanto-hibernate:publishHibernatePublicationToVerificationRepository
 verification_repo="$PWD/build/verification-repository"

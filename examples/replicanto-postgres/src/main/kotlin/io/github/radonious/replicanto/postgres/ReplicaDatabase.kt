@@ -1,6 +1,7 @@
 package io.github.radonious.replicanto.postgres
 
 import io.github.radonious.replicanto.sync.PeerSync
+import io.github.radonious.replicanto.sync.SyncObserver
 import jakarta.persistence.EntityManager
 import jakarta.persistence.EntityManagerFactory
 import jakarta.persistence.Persistence
@@ -56,9 +57,9 @@ internal class ReplicaDatabase(private val config: ReplicaConfig) : AutoCloseabl
     fun <T> syncTransaction(work: (EntityManager, HibernateIncidentAdapter) -> T): T =
         factory.committedTransaction(retryInsert = true) { work(it, HibernateIncidentAdapter(it, config.replicaId)) }
 
-    fun createPeerSync(): PeerSync {
+    fun createPeerSync(observer: SyncObserver = SyncObserver.NONE): PeerSync {
         val profile = HibernateIncidentAdapter.syncProfile(config.replicaId)
-        return PeerSync(config.replicaId, HibernatePeerSyncStore(factory, config.schema, profile), mapOf("team" to profile))
+        return PeerSync(config.replicaId, HibernatePeerSyncStore(factory, config.schema, profile), mapOf("team" to profile), observer)
     }
 
     private fun bindReplica() {

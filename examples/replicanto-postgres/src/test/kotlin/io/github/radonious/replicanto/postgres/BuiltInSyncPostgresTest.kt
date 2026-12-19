@@ -43,6 +43,8 @@ class BuiltInSyncPostgresTest {
                     val codecs = cases.associate { it.type to it.codec }
                     val left = PeerSync("A", HibernatePeerSyncStore(leftFactory, leftDb.schema), codecs)
                     val right = PeerSync("B", HibernatePeerSyncStore(rightFactory, rightDb.schema), codecs)
+                    val catalog = HibernateSyncObjectCatalog(leftFactory, "A", snapshotTypes = codecs.keys, schema = leftDb.schema)
+                    assertEquals(emptySet(), catalog.objects().toSet())
                     withHttpNode(left) { leftUrl ->
                         withHttpNode(right) { rightUrl ->
                             HttpClient.newHttpClient().use { client ->
@@ -52,6 +54,7 @@ class BuiltInSyncPostgresTest {
                                     val results = SyncMode.entries.map { mode ->
                                         val id = SyncObjectId(case.type, mode.name)
                                         left.updateLocal(id) { case.seed }
+                                        assertEquals(true, id in catalog.objects())
                                         assertEquals(SyncResult.FULL, left.exchange("B", id, mode, toRight), case.type)
                                         left.updateLocal(id) { case.left }
                                         right.updateLocal(id) { case.right }

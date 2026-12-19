@@ -32,5 +32,6 @@ nav:
   - Типы CRDT: replication/crdt-types.md
   - OR-Set и обмен снимками: replication/or-set.md
   - Обмен дельтами между репликами: replication/peer-sync.md
+  - Фоновая синхронизация: replication/coordinator.md
   - Hibernate, PostgreSQL и Spring Boot: integrations/hibernate.md
   - Как обновлять документацию: contributing/documentation.md

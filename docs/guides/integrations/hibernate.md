@@ -169,6 +169,20 @@ import org.springframework.boot.persistence.autoconfigure.EntityScan;
 
 Подключите миграции адаптера из `classpath:db/migration` и добавьте собственную миграцию таблицы и триггера `replicanto_register_entity`. На полях с JPA-доступом через поля задайте стабильные ID в `@ReplicatedOrSet` и `@ReplicatedCrdt`. Вызывайте команды, экспорт и импорт в транзакции приложения. В проверочном приложении на двух PostgreSQL после независимых правок сошлись все шесть полей одной сущности. [Проверка внешнего приложения](https://github.com/radonious/replicanto/issues/34)
 
+### Одноузловой эталон
+
+Чтобы измерить накладные расходы автоматического OR-Set, используйте ту же JPA-сущность с полем `Set<String>` в JSONB в двух изолированных схемах одной PostgreSQL. В обычном варианте Hibernate сохраняет поле напрямую. В варианте OR-Set подключаются `AutomaticOrSet`, аннотации, миграции и регистрационный триггер; сетевой транспорт не запускается. Оба режима выполняют одинаковую последовательность эффективных добавлений и удалений с одним commit на операцию.
+
+Из распакованного архива с запущенной PostgreSQL выполните:
+
+```sh
+REPLICANTO_JDBC_URL=jdbc:postgresql://127.0.0.1:55433/replicanto \
+  sh replicanto/gradlew -p replicanto-postgres singleNodeBenchmark --max-workers=2 \
+  -PbaselineInitialSize=16 -PbaselineWarmup=100 -PbaselineWrites=1000 -PbaselineRepeats=3 -PbaselineSeed=42
+```
+
+В `replicanto-postgres/build/reports/single-node-benchmark/` сохраняются конфигурация, последовательность правок, длительность отдельных транзакций, p50/p95/p99, выполненные операции в секунду, размеры бизнес- и служебных таблиц, а также итоговое видимое состояние. Инициализация и разогрев выполняются до измерения; физический размер таблиц рассчитывается после завершения всех операций через `pg_total_relation_size`. Размер истории миграций выделен отдельно. Сценарий `syncIntegrationTest --tests '*SingleNodeBenchmarkTest'` проверяет равенство видимых состояний, заполнение служебных таблиц и откат в обоих вариантах.
+
 ### Сохранение формы со всем набором меток
 
 При показе формы сохраните выданный адаптером снимок `exportSnapshot(field, entityId)` на сервере и свяжите его с карточкой и формой. При сохранении передайте этот исходный снимок, желаемый набор и уникальный ID запроса в `HibernateOrSetAdapter.setLabels(field, entityId, operationId, observed, labels)` в транзакции. Метод ждёт блокировку строки и проверяет, что исходный снимок входит в её историю.

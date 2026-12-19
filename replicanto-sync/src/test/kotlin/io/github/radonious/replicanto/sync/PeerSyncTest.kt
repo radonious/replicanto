@@ -5,6 +5,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.assertNotNull
+import java.util.concurrent.Executors
 
 class PeerSyncTest {
     private val first = SyncObjectId("documents", "first")
@@ -123,6 +126,89 @@ class PeerSyncTest {
         })
         assertEquals("one,two", receiver.value(first))
         assertEquals(SyncResult.DELTA, sender.deliver(first) { assertEquals(2L, it.baseRevision) })
+    }
+
+    @Test
+    fun observesLogicalSendsFallbackAndCommittedReceivesWithoutDoubleCountingBytes() {
+        val metrics = SyncMetrics()
+        val events = mutableListOf<SyncEvent>()
+        val observer = SyncObserver { events += it; metrics.onEvent(it) }
+        val source = PeerSync("source", MemoryStore(), allCodecs, observer)
+        val target = PeerSync("target", MemoryStore(), allCodecs, observer)
+        assertEquals(SyncResult.NO_SNAPSHOT, source.exchange(target.replicaId, first, target::receive))
+        source.append(first, "one")
+        source.exchange(target.replicaId, first, target::receive)
+        source.append(first, "two")
+        source.exchange(target.replicaId, first, target::receive)
+        source.append(first, "three")
+        val reset = PeerSync(target.replicaId, MemoryStore(), allCodecs, observer)
+        assertEquals(SyncResult.FULL, source.exchange(reset.replicaId, first, reset::receive))
+        val sent = events.filter { it.stage == SyncStage.SEND }
+        assertEquals(listOf(SyncFormat.FULL, SyncFormat.DELTA, SyncFormat.DELTA, SyncFormat.FULL), sent.map { it.format })
+        assertEquals(listOf(SyncOutcome.ACCEPTED, SyncOutcome.ACCEPTED, SyncOutcome.NEED_SNAPSHOT,
+            SyncOutcome.ACCEPTED), sent.map { it.outcome })
+        assertEquals(sent.sumOf { it.payloadBytes }, events.filter { it.stage == SyncStage.RECEIVE }.sumOf { it.payloadBytes })
+        val exchanges = events.filter { it.stage == SyncStage.EXCHANGE }
+        assertEquals(4, exchanges.size)
+        assertTrue(exchanges.last().fallback)
+        assertTrue(exchanges.all { it.payloadBytes == 0L })
+        assertEquals(1, metrics.snapshot().values.sumOf { it.fallbacks }.toInt())
+        assertTrue(metrics.snapshot().filterKeys { it.outcome == SyncOutcome.ACCEPTED }.values.all { it.lastSuccessAt != null })
+    }
+
+    @Test
+    fun observerFailureDoesNotAffectCommitAndFailuresAreRecorded() {
+        val events = mutableListOf<SyncEvent>()
+        val observer = SyncObserver { events += it; throw IllegalStateException("observer") }
+        val source = PeerSync("source", MemoryStore(), allCodecs, observer)
+        val store = MemoryStore()
+        val target = PeerSync("target", store, allCodecs, SyncObserver { event ->
+            assertEquals("one", store.transaction("target", first) { it.current()?.snapshot?.decodeToString() })
+            observer.onEvent(event)
+        })
+        source.append(first, "one")
+        assertEquals(SyncResult.FULL, source.exchange(target.replicaId, first, target::receive))
+        assertEquals("one", target.value(first))
+        assertFailsWith<IOException> { source.exchange(target.replicaId, first) { throw IOException("lost") } }
+        assertEquals(listOf(SyncStage.SEND, SyncStage.EXCHANGE), events.takeLast(2).map { it.stage })
+        assertTrue(events.takeLast(2).all { it.outcome == SyncOutcome.ERROR && it.errorClass == IOException::class.java.name })
+        assertFailsWith<IllegalStateException> {
+            source.exchange(target.replicaId, first) { SyncResponse.Accepted(it.revision + 1) }
+        }
+        assertTrue(events.takeLast(2).all { it.outcome == SyncOutcome.ERROR })
+        val failingStore = object : SyncStore {
+            override fun <T> transaction(replicaId: String, objectId: SyncObjectId, action: (SyncObjectTransaction) -> T): T {
+                throw IOException("failed commit")
+            }
+        }
+        val failed = PeerSync("target", failingStore, allCodecs, observer)
+        assertFailsWith<IOException> { failed.receive(SyncRequest("source", "target", first, 1, null, byteArrayOf(1))) }
+        assertEquals(SyncStage.RECEIVE, events.last().stage)
+        assertEquals(SyncOutcome.ERROR, events.last().outcome)
+    }
+
+    @Test
+    fun aggregatesConcurrentObservationsAndReturnsIndependentSnapshots() {
+        val metrics = SyncMetrics()
+        val start = java.time.Instant.now()
+        val event = SyncEvent("source", "target", first, SyncStage.HTTP_ATTEMPT, SyncFormat.FULL,
+            SyncOutcome.ACCEPTED, 3, 7, start, retry = true)
+        Executors.newFixedThreadPool(4).use { executor ->
+            val futures = (1..1000).map { executor.submit { metrics.onEvent(event.copy(objectId = SyncObjectId(first.type, it.toString()))) } }
+            futures.forEach { it.get() }
+        }
+        val snapshot = metrics.snapshot()
+        assertEquals(1, snapshot.size)
+        val value = snapshot.values.single()
+        assertEquals(1000L, value.count)
+        assertEquals(3000L, value.payloadBytes)
+        assertEquals(7000L, value.totalElapsedNanos)
+        assertEquals(7L, value.maxElapsedNanos)
+        assertEquals(1000L, value.retries)
+        assertNotNull(value.lastSuccessAt)
+        metrics.reset()
+        assertEquals(emptyMap(), metrics.snapshot())
+        assertEquals(1, snapshot.size)
     }
 
     private fun node(id: String, store: SyncStore = MemoryStore()) = PeerSync(id, store, allCodecs)

@@ -8,6 +8,9 @@ import io.github.radonious.replicanto.sync.PeerSync
 import io.github.radonious.replicanto.sync.SyncObjectId
 import io.github.radonious.replicanto.sync.SyncResult
 import io.github.radonious.replicanto.sync.SyncTransport
+import io.github.radonious.replicanto.sync.SyncPeerCatalog
+import io.github.radonious.replicanto.sync.SyncCoordinator
+import io.github.radonious.replicanto.sync.SyncPeer
 import jakarta.persistence.EntityManager
 import jakarta.persistence.EntityManagerFactory
 import jakarta.persistence.Persistence
@@ -24,6 +27,7 @@ import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.URI
 import java.net.http.HttpClient
+import java.time.Duration
 import java.sql.Connection
 import java.sql.DriverManager
 import java.util.UUID
@@ -31,6 +35,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class PeerSyncPostgresTest {
     private val url = System.getenv("REPLICANTO_JDBC_URL") ?: "jdbc:postgresql://127.0.0.1:55433/replicanto"
@@ -87,6 +94,44 @@ class PeerSyncPostgresTest {
                             assertEquals(setOf("y"), factoryA.incidents("A"))
                         }
                     }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun coordinatorDiscoversCommittedHibernateEntitiesAndTheirChanges() {
+        withSchemas { a, b ->
+            a.open().use { factoryA ->
+                b.open().use { factoryB ->
+                    val sender = a.peer("A", factoryA)
+                    val receiver = b.peer("B", factoryB)
+                    val catalog = HibernateSyncObjectCatalog(factoryA, "A", entityTypes = setOf("team"), schema = a.name)
+                    val before = catalog.objects().toSet()
+                    assertTrue(target !in before)
+                    val firstDelivery = CountDownLatch(1)
+                    val secondDelivery = CountDownLatch(1)
+                    val peer = SyncPeer("B", SyncTransport { request ->
+                        receiver.receive(request).also {
+                            if (request.objectId == target && factoryB.incidents("B") == setOf("x")) firstDelivery.countDown()
+                            if (request.objectId == target && factoryB.incidents("B") == setOf("x", "y")) secondDelivery.countDown()
+                        }
+                    })
+                    val coordinator = SyncCoordinator(sender, SyncPeerCatalog { listOf(peer) }, catalog)
+                    coordinator.use {
+                        coordinator.start()
+                        factoryA.runInTransaction {
+                            HibernateIncidentAdapter(it, "A").create(teamId, UUID.randomUUID(), "Дежурная команда", "x")
+                        }
+                        assertEquals(before + target, catalog.objects().toSet())
+                        coordinator.signalChange()
+                        assertTrue(firstDelivery.await(10, TimeUnit.SECONDS))
+                        factoryA.runInTransaction { HibernateIncidentAdapter(it, "A").activate(teamId, UUID.randomUUID(), "y") }
+                        coordinator.signalChange()
+                        assertTrue(secondDelivery.await(10, TimeUnit.SECONDS))
+                        assertEquals(setOf("x", "y"), factoryB.incidents("B"))
+                    }
+                    assertTrue(coordinator.awaitTermination(Duration.ofSeconds(10)))
                 }
             }
         }

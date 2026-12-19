@@ -66,10 +66,11 @@ jobs:
       - name: Test the independently staged Hibernate adapter
         env:
           ORG_GRADLE_PROJECT_replicantoRepository: ${{ github.workspace }}/build/verification-repository
+          REPLICANTO_JDBC_B_URL: jdbc:postgresql://127.0.0.1:55433/replicanto
         run: |
           consumer_dir="$(mktemp -d)"
           cp -R examples/replicanto-spring-boot examples/replicanto-postgres "$consumer_dir/"
-          sh ./gradlew --no-daemon -p "$consumer_dir/replicanto-spring-boot" test --tests '*AutomaticOrSetTest'
+          sh ./gradlew --no-daemon -p "$consumer_dir/replicanto-spring-boot" test --tests '*AutomaticOrSetTest' --tests '*AutomaticOrSetLifecycleTest' --tests '*AutomaticCrdtTest'
           sh ./gradlew --no-daemon -p "$consumer_dir/replicanto-postgres" syncIntegrationTest
 
   publish:
@@ -190,10 +191,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ORG_GRADLE_PROJECT_replicantoRepository: https://maven.pkg.github.com/${{ github.repository }}
+          REPLICANTO_JDBC_B_URL: jdbc:postgresql://127.0.0.1:55433/replicanto
         run: |
           consumer_dir="$(mktemp -d)"
           cp -R examples/replicanto-spring-boot examples/replicanto-postgres "$consumer_dir/"
           sh ./gradlew --no-daemon --refresh-dependencies -p "$consumer_dir/replicanto-spring-boot" \
-            test --tests '*AutomaticOrSetTest'
+            test --tests '*AutomaticOrSetTest' --tests '*AutomaticOrSetLifecycleTest' --tests '*AutomaticCrdtTest'
           sh ./gradlew --no-daemon --refresh-dependencies -p "$consumer_dir/replicanto-postgres" \
             syncIntegrationTest

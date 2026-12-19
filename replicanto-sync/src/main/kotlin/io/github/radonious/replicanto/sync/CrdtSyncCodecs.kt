@@ -22,10 +22,10 @@ public object CrdtSyncCodecs {
     public fun <E> orSet(elements: KSerializer<E>): SyncCodec {
         val snapshots = OrSetSnapshotJson(elements)
         return TypedSyncCodec(
-            { OrSet<E>(MERGE_REPLICA) }, snapshots::decode, snapshots::encode,
+            ::OrSet, snapshots::decode, snapshots::encode,
             CrdtSnapshotJson.orSetDelta(elements),
             OrSet<E>::snapshot, OrSet<E>::merge, OrSet<E>::deltaSince, OrSet<E>::mergeDelta,
-            setOf("additions", "removedTags"),
+            setOf("additions", "removedTags"), CrdtType.OR_SET, elements,
         )
     }
 
@@ -33,49 +33,53 @@ public object CrdtSyncCodecs {
     @JvmStatic
     public fun <E> gSet(elements: KSerializer<E>): SyncCodec =
         codec(
-            ::GSet, CrdtSnapshotJson.gSet(elements), CrdtSnapshotJson.gSetDelta(elements),
+            { GSet<E>() }, CrdtSnapshotJson.gSet(elements), CrdtSnapshotJson.gSetDelta(elements),
             GSet<E>::snapshot, GSet<E>::merge, GSet<E>::deltaSince, GSet<E>::mergeDelta,
-            setOf("elements"),
+            setOf("elements"), CrdtType.G_SET, elements,
         )
 
     /** Создаёт кодек счётчика прибавлений. */
     @JvmStatic
     public fun gCounter(): SyncCodec =
         codec(
-            { GCounter(MERGE_REPLICA) }, CrdtSnapshotJson.gCounter(), CrdtSnapshotJson.gCounterDelta(),
-            GCounter::snapshot, GCounter::merge, GCounter::deltaSince, GCounter::mergeDelta,
+            ::GCounter, CrdtSnapshotJson.gCounter(), CrdtSnapshotJson.gCounterDelta(),
+            GCounter::snapshot, GCounter::merge, GCounter::deltaSince, GCounter::mergeDelta, kind = CrdtType.G_COUNTER,
         )
 
     /** Создаёт кодек счётчика прибавлений и вычитаний. */
     @JvmStatic
     public fun pnCounter(): SyncCodec =
         codec(
-            { PnCounter(MERGE_REPLICA) }, CrdtSnapshotJson.pnCounter(), CrdtSnapshotJson.pnCounterDelta(),
-            PnCounter::snapshot, PnCounter::merge, PnCounter::deltaSince, PnCounter::mergeDelta,
+            ::PnCounter, CrdtSnapshotJson.pnCounter(), CrdtSnapshotJson.pnCounterDelta(),
+            PnCounter::snapshot, PnCounter::merge, PnCounter::deltaSince, PnCounter::mergeDelta, kind = CrdtType.PN_COUNTER,
         )
 
     /** Создаёт кодек LWW-Register. На всех репликах используйте один формат значения. */
     @JvmStatic
     public fun <E> lwwRegister(values: KSerializer<E>): SyncCodec =
         codec(
-            { LwwRegister<E>(MERGE_REPLICA) }, CrdtSnapshotJson.lwwRegister(values), CrdtSnapshotJson.lwwRegisterDelta(values),
+            ::LwwRegister, CrdtSnapshotJson.lwwRegister(values), CrdtSnapshotJson.lwwRegisterDelta(values),
             LwwRegister<E>::snapshot, LwwRegister<E>::merge, LwwRegister<E>::deltaSince, LwwRegister<E>::mergeDelta,
+            kind = CrdtType.LWW_REGISTER, serializer = values,
         )
 
     /** Создаёт кодек реплицируемого текста. */
     @JvmStatic
     public fun text(): SyncCodec =
         codec(
-            { ReplicatedText(MERGE_REPLICA) }, CrdtSnapshotJson.text(), CrdtSnapshotJson.textDelta(),
+            ::ReplicatedText, CrdtSnapshotJson.text(), CrdtSnapshotJson.textDelta(),
             ReplicatedText::snapshot, ReplicatedText::merge, ReplicatedText::deltaSince, ReplicatedText::mergeDelta,
-            setOf("entries", "removed"),
+            setOf("entries", "removed"), CrdtType.TEXT,
         )
 
-    private const val MERGE_REPLICA = "replicanto-sync"
 }
 
+internal enum class CrdtType { OR_SET, G_SET, G_COUNTER, PN_COUNTER, LWW_REGISTER, TEXT }
+
+private const val MERGE_REPLICA = "replicanto-sync"
+
 private fun <C, S, D> codec(
-    empty: () -> C,
+    empty: (String) -> C,
     snapshots: CrdtSnapshotJson<S>,
     deltas: CrdtSnapshotJson<D>,
     snapshot: (C) -> S,
@@ -83,10 +87,12 @@ private fun <C, S, D> codec(
     deltaSince: (C, S) -> D,
     mergeDelta: (C, D) -> Boolean,
     setFields: Set<String> = emptySet(),
-): SyncCodec = TypedSyncCodec(empty, snapshots::decode, snapshots::encode, deltas, snapshot, merge, deltaSince, mergeDelta, setFields)
+    kind: CrdtType,
+    serializer: KSerializer<*>? = null,
+): SyncCodec = TypedSyncCodec(empty, snapshots::decode, snapshots::encode, deltas, snapshot, merge, deltaSince, mergeDelta, setFields, kind, serializer)
 
-private class TypedSyncCodec<C, S, D>(
-    private val empty: () -> C,
+internal class TypedSyncCodec<C, S, D>(
+    private val empty: (String) -> C,
     private val decodeSnapshot: (String) -> S,
     private val encodeSnapshot: (S) -> String,
     private val deltas: CrdtSnapshotJson<D>,
@@ -95,6 +101,8 @@ private class TypedSyncCodec<C, S, D>(
     private val deltaSince: (C, S) -> D,
     private val mergeDelta: (C, D) -> Boolean,
     private val setFields: Set<String>,
+    val kind: CrdtType,
+    val serializer: KSerializer<*>?,
 ) : SyncCodec {
     override fun mergeSnapshots(current: ByteArray?, incoming: ByteArray): ByteArray {
         val state = restore(current)
@@ -120,11 +128,11 @@ private class TypedSyncCodec<C, S, D>(
         return encodeCanonicalSnapshot(state)
     }
 
-    private fun restore(source: ByteArray?): C = empty().also { state ->
+    fun restore(source: ByteArray?, replicaId: String = MERGE_REPLICA): C = empty(replicaId).also { state ->
         if (source != null) merge(state, decodeSnapshot(source.decodeToString(throwOnInvalidSequence = true)))
     }
 
-    private fun encodeCanonicalSnapshot(state: C): ByteArray {
+    fun encodeCanonicalSnapshot(state: C): ByteArray {
         // Равные состояния дают одинаковые байты при разном порядке доставки.
         val ordered = orderedJson(Json.parseToJsonElement(encodeSnapshot(snapshot(state)))).jsonObject
         val wrappedState = ordered["state"] as? JsonObject

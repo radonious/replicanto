@@ -224,7 +224,7 @@ public class PeerSync(
         }
     }
 
-    private fun codec(objectId: SyncObjectId): SyncCodec =
+    internal fun codec(objectId: SyncObjectId): SyncCodec =
         requireNotNull(codecs[objectId.type]) { "Нет кодека для типа ${objectId.type}." }
 
     private fun <T> transaction(objectId: SyncObjectId, action: (SyncObjectTransaction) -> T): T =

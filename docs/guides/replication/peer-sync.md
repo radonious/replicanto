@@ -10,6 +10,39 @@
 
 При сбое вызов `exchange` можно повторить. Для переключения на полные снимки передайте `SyncMode.FULL`. Чтобы обмениваться в обе стороны, запустите цикл передачи на обеих репликах. Выбирайте стабильный ID на срок жизни базы данных. После замены базы отправителя с потерей ревизий назначьте новый ID реплики и обновите список соседей.
 
+## Типизированные объекты
+
+Для самостоятельных CRDT откройте объект через функции `PeerSync` после регистрации его кодека. Ссылка на объект читает актуальный снимок при каждой операции. Первое чтение отсутствующего объекта возвращает начальное значение (пустое множество или текст, ноль для счётчика, `null` для регистра) и не создаёт снимок. Изменение атомарно восстанавливает состояние под ID локальной реплики, применяет операцию и сохраняет результат в транзакции `SyncStore`.
+
+```kotlin
+val elements = String.serializer()
+val codecs = mapOf(
+    "labels" to CrdtSyncCodecs.orSet(elements),
+    "balance" to CrdtSyncCodecs.pnCounter(),
+)
+val sync = PeerSync("west", store, codecs)
+val labels = sync.orSet(SyncObjectId("labels", "project-1"), elements)
+labels.add("urgent")
+val balance = sync.pnCounter(SyncObjectId("balance", "project-1"))
+balance.increment(10)
+balance.decrement(3)
+check(balance.read() == 7L)
+sync.exchange("east", labels.id, transport)
+```
+
+| Функция | Изменения | Результат `read()` |
+| --- | --- | --- |
+| `orSet(id, elements)` | `add`, `remove` | `Set<E>` |
+| `gSet(id, elements)` | `add` | `Set<E>` |
+| `gCounter(id)` | `increment` | `Long` |
+| `pnCounter(id)` | `increment`, `decrement` | `Long` |
+| `lwwRegister(id, values)` | `write` | `E?` |
+| `text(id)` | `insert`, `remove`, `replace` | `String` |
+
+Для коллекций и регистра при открытии используйте тот же экземпляр сериализатора, что и в локальной регистрации кодека (или равный ему сериализатор по `equals`). На соседних репликах формат сериализации должен быть совместимым. Открытие объекта с неподходящим типом или сериализатором завершится ошибкой. Текстовые индексы измеряются в кодовых точках Unicode. Каждая операция изменения имеет собственную транзакцию.
+
+API `updateLocal`, `readLocal` и `SyncCodec` остаётся доступным для работы со снимками и собственными форматами.
+
 ## Hibernate и PostgreSQL
 
 Подключите `io.github.radonious:replicanto-hibernate`. Он включает `replicanto-sync` и ядро той же версии. Используйте `EntityManagerFactory` с ресурсно-локальными транзакциями и изоляцией PostgreSQL `READ COMMITTED`. Хранилище открывает собственный контекст на объект и фиксирует его до сетевого вызова.

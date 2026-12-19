@@ -164,7 +164,7 @@ private object SetCodec : SyncCodec {
     private fun encode(items: Set<String>): ByteArray = items.sorted().joinToString(",").encodeToByteArray()
 }
 
-private class MemoryStore : SyncStore {
+internal class MemoryStore : SyncStore {
     private val objects = mutableMapOf<Pair<String, SyncObjectId>, MemoryObject>()
 
     override fun <T> transaction(

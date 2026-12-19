@@ -398,6 +398,9 @@ internal object ExplicitCrdtInsert {
     fun owns(entity: Any, fieldId: String): Boolean =
         current.get()?.let { it.entity === entity && it.fieldId == fieldId } == true
 
+    fun snapshotValue(entity: Any, fieldId: String): Any? =
+        if (owns(entity, fieldId)) current.get().snapshot else null
+
     @Suppress("UNCHECKED_CAST")
     fun snapshot(entity: Any, fieldId: String): OrSetSnapshot<String>? =
         if (owns(entity, fieldId)) current.get().snapshot as? OrSetSnapshot<String> else null

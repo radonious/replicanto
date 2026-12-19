@@ -172,6 +172,18 @@ internal class HibernateCrdtAdapter(
         val automaticField = automaticField(entity, field.fieldId)
         field.write(entity, field.project(crdt))
         if (state == null) entityManager.persist(CrdtState(id, snapshot)) else state.snapshot = snapshot
+        val automaticState = entityManager.unwrap(org.hibernate.engine.spi.SessionImplementor::class.java)
+            .persistenceContextInternal.getEntry(entity)?.automaticCrdtState()
+            ?.takeIf { field.fieldId in it.observed }
+        if (automaticState != null) {
+            automaticState.observed[field.fieldId] = AutomaticSnapshot(snapshot, field.project(crdt))
+            automaticState.explicit.add(field.fieldId)
+            try {
+                entityManager.flush()
+            } finally {
+                automaticState.explicit.remove(field.fieldId)
+            }
+        }
         if (automaticField != null) {
             val (member, tracker) = automaticField
             @Suppress("UNCHECKED_CAST")

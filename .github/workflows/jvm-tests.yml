@@ -69,7 +69,7 @@ jobs:
         run: |
           consumer_dir="$(mktemp -d)"
           cp -R examples/replicanto-spring-boot examples/replicanto-postgres "$consumer_dir/"
-          sh ./gradlew --no-daemon -p "$consumer_dir/replicanto-spring-boot" test --tests '*AutomaticOrSetTest'
+          sh ./gradlew --no-daemon -p "$consumer_dir/replicanto-spring-boot" test --tests '*AutomaticOrSetTest' --tests '*AutomaticOrSetLifecycleTest' --tests '*AutomaticCrdtTest'
           sh ./gradlew --no-daemon -p "$consumer_dir/replicanto-postgres" syncIntegrationTest
 
   publish:
@@ -194,6 +194,6 @@ jobs:
           consumer_dir="$(mktemp -d)"
           cp -R examples/replicanto-spring-boot examples/replicanto-postgres "$consumer_dir/"
           sh ./gradlew --no-daemon --refresh-dependencies -p "$consumer_dir/replicanto-spring-boot" \
-            test --tests '*AutomaticOrSetTest'
+            test --tests '*AutomaticOrSetTest' --tests '*AutomaticOrSetLifecycleTest' --tests '*AutomaticCrdtTest'
           sh ./gradlew --no-daemon --refresh-dependencies -p "$consumer_dir/replicanto-postgres" \
             syncIntegrationTest

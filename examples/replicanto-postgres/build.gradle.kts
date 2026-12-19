@@ -54,6 +54,8 @@ tasks.test {
         .excludeTestsMatching("*.OrSetExchangeBenchmark")
         .excludeTestsMatching("*.PeerSyncPostgresTest")
         .excludeTestsMatching("*.BuiltInSyncPostgresTest")
+        .excludeTestsMatching("*.SingleNodeBenchmark")
+        .excludeTestsMatching("*.SingleNodeBenchmarkTest")
 }
 
 tasks.register<Test>("syncIntegrationTest") {
@@ -64,6 +66,7 @@ tasks.register<Test>("syncIntegrationTest") {
     useJUnitPlatform()
     filter.includeTestsMatching("*.PeerSyncPostgresTest")
         .includeTestsMatching("*.BuiltInSyncPostgresTest")
+        .includeTestsMatching("*.SingleNodeBenchmarkTest")
 }
 
 fun registerStandTest(taskName: String, testClass: String, reportName: String, summary: String) {
@@ -94,4 +97,24 @@ registerStandTest("orSetExchangeBenchmark", "OrSetExchangeBenchmark", "or-set-ex
 tasks.named<Test>("orSetExchangeBenchmark") {
     systemProperty("replicanto.benchmark.repeats", providers.gradleProperty("benchmarkRepeats").orElse("3").get())
     systemProperty("replicanto.benchmark.seed", providers.gradleProperty("benchmarkSeed").orElse("42").get())
+}
+
+// Одноузловое измерение использует одинаковую сущность и не запускает транспорт.
+tasks.register<Test>("singleNodeBenchmark") {
+    group = "verification"
+    description = "Сравнивает обычное множество Hibernate и OR-Set без сетевого обмена."
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform()
+    filter.includeTestsMatching("*.SingleNodeBenchmark")
+    val evidence = layout.buildDirectory.dir("reports/single-node-benchmark")
+    systemProperty("replicanto.test.evidence", evidence.get().asFile.absolutePath)
+    systemProperty("replicanto.baseline.initial", providers.gradleProperty("baselineInitialSize").orElse("16").get())
+    systemProperty("replicanto.baseline.warmup", providers.gradleProperty("baselineWarmup").orElse("100").get())
+    systemProperty("replicanto.baseline.writes", providers.gradleProperty("baselineWrites").orElse("1000").get())
+    systemProperty("replicanto.baseline.repeats", providers.gradleProperty("baselineRepeats").orElse("3").get())
+    systemProperty("replicanto.baseline.seed", providers.gradleProperty("baselineSeed").orElse("42").get())
+    systemProperty("replicanto.baseline.version", providers.gradleProperty("replicantoVersion").orElse("0.1.0-SNAPSHOT").get())
+    outputs.dir(evidence)
+    outputs.upToDateWhen { false }
 }

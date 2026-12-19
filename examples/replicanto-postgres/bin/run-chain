@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+nodes=${1:-4}
+case "$nodes" in
+    1|2|4|8|16) ;;
+    *) echo 'Укажите число узлов 1, 2, 4, 8 или 16' >&2; exit 2 ;;
+esac
+if [ "$#" -gt 0 ]; then shift; fi
+wrapper=../../gradlew
+if [ -f ../replicanto/gradlew ]; then wrapper=../replicanto/gradlew; fi
+project="replicanto-chain-$(date +%s)-$$"
+compose() {
+    docker compose -p "$project" -f compose.chain.yaml "$@"
+}
+trap 'compose down -v' EXIT
+compose up -d --wait --scale "postgres=$nodes"
+index=1
+for side in A B C D E F G H I J K L M N O P; do
+    address=$(compose port --index "$index" postgres 5432)
+    export "REPLICANTO_JDBC_${side}_URL=jdbc:postgresql://$address/replicanto"
+    if [ "$index" -eq "$nodes" ]; then break; fi
+    index=$((index + 1))
+done
+export REPLICANTO_JDBC_USER=replicanto REPLICANTO_JDBC_PASSWORD=replicanto_local
+sh "$wrapper" -p . --max-workers=2 chainBenchmark "$@" "-Pchain.nodes=$nodes"

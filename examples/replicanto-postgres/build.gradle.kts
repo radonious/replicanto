@@ -50,6 +50,8 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
     filter.excludeTestsMatching("*.DecemberActiveActiveTest")
+        .excludeTestsMatching("*.ChainBenchmark")
+        .excludeTestsMatching("*.ChainSmokeTest")
         .excludeTestsMatching("*.FourReplicaTest")
         .excludeTestsMatching("*.OrSetExchangeBenchmark")
         .excludeTestsMatching("*.PeerSyncPostgresTest")
@@ -117,4 +119,23 @@ tasks.register<Test>("singleNodeBenchmark") {
     systemProperty("replicanto.baseline.version", providers.gradleProperty("replicantoVersion").orElse("0.1.0-SNAPSHOT").get())
     outputs.dir(evidence)
     outputs.upToDateWhen { false }
+}
+
+for (taskName in listOf("chainBenchmark", "chainSmokeTest")) {
+    tasks.register<Test>(taskName) {
+        group = "verification"
+        description = "Запускает цепочку OR-Set с независимыми PostgreSQL и фоновым HTTP-обменом."
+        testClassesDirs = sourceSets.test.get().output.classesDirs
+        classpath = sourceSets.test.get().runtimeClasspath
+        useJUnitPlatform()
+        filter.includeTestsMatching("*." + taskName.replaceFirstChar { it.uppercase() })
+        if (taskName == "chainBenchmark") {
+            systemProperties(providers.gradlePropertiesPrefixedBy("chain.").get())
+        }
+        val evidence = layout.buildDirectory.dir("reports/$taskName")
+        systemProperty("replicanto.test.evidence", evidence.get().asFile.absolutePath)
+        outputs.dir(evidence)
+        outputs.upToDateWhen { false }
+        outputs.doNotCacheIf("Каждый прогон измеряется заново") { true }
+    }
 }

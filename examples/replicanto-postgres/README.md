@@ -20,11 +20,11 @@ sh replicanto/gradlew -p replicanto-postgres installDist --max-workers=2
 Откройте два терминала в той же рабочей папке и запустите по одному процессу.
 
 ```sh
-REPLICANTO_SYNC_MODE=delta sh replicanto-postgres/bin/run-replica A
+REPLICANTO_SYNC_AUTO=true REPLICANTO_SYNC_MODE=delta sh replicanto-postgres/bin/run-replica A
 ```
 
 ```sh
-REPLICANTO_SYNC_MODE=delta sh replicanto-postgres/bin/run-replica B
+REPLICANTO_SYNC_AUTO=true REPLICANTO_SYNC_MODE=delta sh replicanto-postgres/bin/run-replica B
 ```
 
 В третьем терминале выполните двухузловую демонстрацию:
@@ -33,7 +33,7 @@ REPLICANTO_SYNC_MODE=delta sh replicanto-postgres/bin/run-replica B
 python3 replicanto-postgres/bin/verify-peer-demo.py
 ```
 
-Сценарий прерывает обмен, моделирует независимые правки списка покупок и проверяет итог `[apples]` на обоих узлах. Счётчики подтверждают отправку дельт по новому HTTP-маршруту.
+Сценарий ожидает автоматическую начальную сходимость, прерывает обмен, моделирует независимое удаление и добавление инцидентов и восстанавливает связь. Проверяются одинаковые полные снимки и итог `[incident-2]` на обоих узлах. Счётчики подтверждают фоновую отправку дельт без ручных вызовов `/sync/run`.
 
 Compose поднимает PostgreSQL A на `55433` и B на `55434` с отдельными томами. Сервисы слушают `127.0.0.1:58081` и `127.0.0.1:58082`. При необходимости задайте `REPLICANTO_DB_A_PORT`, `REPLICANTO_DB_B_PORT`, `REPLICANTO_HTTP_A_PORT`, `REPLICANTO_HTTP_B_PORT` в соответствующих терминалах перед запуском. Скрипт передаёт JVM стабильный `REPLICANTO_REPLICA_ID`, адрес соседа, HTTP-порт и JDBC-настройки.
 

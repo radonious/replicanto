@@ -37,6 +37,32 @@ sh ./gradlew --no-daemon -q -p examples/offline-note runDesktopNote --args='/tmp
 
 Обе копии покажут `Купить билеты на поезд, взять паспорт`.
 
+### Автоматическая проверка демонстрации
+
+Для проверки с чистого запуска используйте отдельный экземпляр PostgreSQL.
+Из корня репозитория запустите его и сервер заметки:
+
+```sh
+docker compose -p replicanto-note-demo -f examples/replicanto-postgres/compose.yaml up -d --wait
+sh ./gradlew -p examples/offline-note runNoteServer --max-workers=2
+```
+
+В другом терминале выполните:
+
+```sh
+sh ./gradlew -p examples/offline-note verifyOfflineNote --max-workers=2
+```
+
+Сценарий требует пустую заметку на сервере. Он создаёт два временных локальных каталога,
+проверяет независимые правки и повторное открытие сохранённой заметки, затем сравнивает
+видимый текст и полные снимки после обмена.
+По завершении остановите сервер и удалите только выделенный для этой демонстрации
+контейнер и его том:
+
+```sh
+docker compose -p replicanto-note-demo -f examples/replicanto-postgres/compose.yaml down -v
+```
+
 ## Android
 
 Установите Android SDK 36, задайте `ANDROID_HOME` и запустите эмулятор с Android 13 или новее. Из корня репозитория выполните:

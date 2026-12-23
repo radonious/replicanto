@@ -63,3 +63,8 @@ tasks.register<JavaExec>("runNoteServer") {
     classpath = files(noteJvmOutput.output.allOutputs, noteJvmOutput.runtimeDependencyFiles, noteServerRuntime)
     mainClass.set("io.github.radonious.replicanto.editor.NoteServerKt")
 }
+
+tasks.register<JavaExec>("verifyOfflineNote") {
+    classpath = files(noteJvmOutput.output.allOutputs, noteJvmOutput.runtimeDependencyFiles)
+    mainClass.set("io.github.radonious.replicanto.editor.VerifyOfflineNoteKt")
+}
